@@ -1,0 +1,63 @@
+# --- Environment & secrets ---
+.env
+.env.*
+!.env.example
+.dev.vars*
+!.dev.vars.example
+*.pem
+*.key
+credentials.json
+token.json
+secrets/
+
+# --- Cloudflare Wrangler (local state) ---
+.wrangler/
+
+# --- Python (validation scripts) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# --- Node.js (optional tooling; vanilla JS default) ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# --- Build output (if bundler added later) ---
+dist/
+build/
+
+# --- Playwright / browser automation ---
+.playwright-cli/
+*.auth-state.json
+
+# --- IDE ---
+.idea/
+*.swp
+*~
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+
+# --- Logs & cache ---
+*.log
+.cache/
+*.bak
+
+# --- Cursor / local agent ops (public GitHub には push しない) ---
+.cursor/
+AGENTS.md
+TEMPLATE_SETUP.md
+doc/ai/
+doc/reference/
+doc/初心者ガイド.md
