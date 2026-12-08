@@ -1,7 +1,7 @@
 {
   "book_title": "スッキリわかるSQL入門 第3版",
   "note": "問題とデータはオリジナル。本の掲載コード・家計簿の公式 INSERT は含まない。chapter_number は学習ガイド用。",
-  "rank_order": ["初級", "中級", "上級", "超級", "自由実験"],
+  "rank_order": ["初級", "中級", "上級", "超級"],
   "problems": [
     {
       "problem_id": "q1",
@@ -200,42 +200,6 @@
       "keyword_off": ["GROUP BY", "ORDER BY", "IS NULL"],
       "operator_on": [">=", "="],
       "operator_off": ["<>", ">", "<", "+", "-"]
-    },
-    {
-      "problem_id": "sandbox",
-      "rank_name": "自由実験",
-      "question_no": "自由",
-      "chapter_number": 5,
-      "judge_enabled": false,
-      "prompt_text": "お題はありません。下の表を好きな SQL で操作できます。実行のたびに表は最初の状態に戻ります。UPDATE / INSERT / DELETE の回数制限はありません。PostgreSQL の OFFSET … FETCH も使えます。",
-      "hint_text": "例: UPDATE employees SET salary = salary + 1000 WHERE department = '開発部'; のあと SELECT * FROM employees; を書くと、今回の実行結果だけが変わります。次に実行すると表は元に戻ります。",
-      "model_sql": "",
-      "tables": {
-        "employees": {
-          "label_ja": "社員",
-          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
-          "columns": [
-            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
-            {"column_name": "name", "label_ja": "名前", "value_kind": "txt"},
-            {"column_name": "department", "label_ja": "部署", "value_kind": "txt"},
-            {"column_name": "salary", "label_ja": "給与（円）", "value_kind": "num"}
-          ],
-          "rows": [
-            [1, "佐藤健", "開発部", 420000],
-            [2, "鈴木花", "営業部", 380000],
-            [3, "高橋翔", "開発部", 310000],
-            [4, "田中葵", "総務部", 340000],
-            [5, "伊藤陸", "開発部", 460000],
-            [6, "渡辺凛", "営業部", 295000],
-            [7, "山本湊", "開発部", 355000],
-            [8, "中村澪", "人事部", 330000]
-          ]
-        }
-      },
-      "keyword_on": ["SELECT", "FROM", "WHERE", "UPDATE", "SET", "INSERT", "INTO", "VALUES", "DELETE", "ORDER BY", "OFFSET", "FETCH", "NEXT", "ROWS", "ONLY"],
-      "keyword_off": ["JOIN", "GROUP BY"],
-      "operator_on": ["=", ">=", "<=", "<>", "+", "-"],
-      "operator_off": []
     }
   ]
 }

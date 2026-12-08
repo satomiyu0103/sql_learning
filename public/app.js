@@ -3,13 +3,14 @@
  *
  * 含まれるもの:
  * - トップ画面（ランク・問題一覧）と演習画面（表・エディタ・実行）
+ * - SQL実験室（問題なし。CREATE TABLE した表は次の実行でも残る）
  * - problems.json の読み込みと進捗（localStorage）
  * - PGlite エンジンへの実行依頼と正解判定の表示
  *
  * 処理の流れ:
  * 1. 問題 JSON を読み、エンジンを起動する
- * 2. トップでランクと問題を選ぶ
- * 3. 演習で SQL を書き、実行のたび表を初期化して結果を出す
+ * 2. トップでランクと問題を選ぶか、実験室を開く
+ * 3. 演習は実行のたび表を初期化する。実験室は表を残す
  */
 
 import {
@@ -17,7 +18,43 @@ import {
   getEngineStatus,
   runSqlOnFreshTables,
   resultsMatch,
+  runPlaygroundSqlText,
+  listPlaygroundTableNameList,
+  readPlaygroundTablePreview,
+  resetPlaygroundSchema,
 } from "./sql-engine.js";
+
+const PLAYGROUND_KEYWORD_ON = [
+  "CREATE TABLE",
+  "DROP TABLE",
+  "ALTER TABLE",
+  "INSERT",
+  "INTO",
+  "VALUES",
+  "UPDATE",
+  "SET",
+  "DELETE",
+  "SELECT",
+  "FROM",
+  "WHERE",
+  "AND",
+  "OR",
+  "ORDER BY",
+  "GROUP BY",
+  "JOIN",
+  "ON",
+  "IS NULL",
+  "NOT NULL",
+  "INTEGER",
+  "TEXT",
+  "PRIMARY KEY",
+  "OFFSET",
+  "FETCH",
+  "NEXT",
+  "ROWS",
+  "ONLY",
+];
+const PLAYGROUND_OPERATOR_ON = ["=", "<>", ">=", "<=", ">", "<", "+", "-"];
 
 const PROGRESS_STORAGE_KEY = "sql-learning-progress-v1";
 const KEYWORD_VISIBLE_KEY = "sql-learning-kw-visible-v1";
@@ -25,9 +62,12 @@ const SUGGEST_DEFAULT_KEY = "sql-learning-suggest-default-v1";
 const HIDE_DONE_KEY = "sql-learning-hide-done-v1";
 
 let problemList = [];
-let rankNameList = ["初級", "中級", "上級", "超級", "自由実験"];
+let rankNameList = ["初級", "中級", "上級", "超級"];
 let currentProblemIndex = 0;
 let activeTableName = null;
+let isPlaygroundMode = false;
+let playgroundTableNameList = [];
+let activePlaygroundTableName = null;
 let engineIsReady = false;
 let lastRunSnapshot = null;
 let outerTabName = "table";
@@ -145,6 +185,33 @@ function currentProblem() {
  * 受け取る: problemItem
  * 返す: 文字列の配列
  */
+/**
+ * 今の画面で使うキーワードと列名候補を返す。
+ *
+ * 受け取る: なし
+ * 返す: { keyword_on, keyword_off, operator_on, operator_off, columnWordList }
+ */
+function getKeywordBundle() {
+  // 実験室は問題 JSON を使わず、DDL 用の固定語と作った表名を候補にする
+  if (isPlaygroundMode) {
+    return {
+      keyword_on: PLAYGROUND_KEYWORD_ON,
+      keyword_off: [],
+      operator_on: PLAYGROUND_OPERATOR_ON,
+      operator_off: [],
+      columnWordList: playgroundTableNameList.slice(),
+    };
+  }
+  const problemItem = currentProblem();
+  return {
+    keyword_on: problemItem.keyword_on,
+    keyword_off: problemItem.keyword_off,
+    operator_on: problemItem.operator_on || [],
+    operator_off: problemItem.operator_off || [],
+    columnWordList: collectColumnWords(problemItem),
+  };
+}
+
 function collectColumnWords(problemItem) {
   const wordList = [];
   const tableNameList = Object.keys(problemItem.tables);
@@ -392,32 +459,32 @@ function createKeywordChip(word, isDisabled, kind, insertText) {
  * 返す: なし
  */
 function renderKeywords() {
-  const problemItem = currentProblem();
+  const keywordBundle = getKeywordBundle();
   const reservedBox = getElement("kwReserved");
   reservedBox.innerHTML = "";
-  problemItem.keyword_on.forEach((word) => {
+  keywordBundle.keyword_on.forEach((word) => {
     reservedBox.appendChild(createKeywordChip(word, false, "kw"));
   });
-  problemItem.keyword_off.forEach((word) => {
+  keywordBundle.keyword_off.forEach((word) => {
     reservedBox.appendChild(createKeywordChip(word, true, "kw"));
   });
   const operatorBox = getElement("kwOperators");
   operatorBox.innerHTML = "";
   operatorBox.appendChild(createKeywordChip("*", false, "op", "*"));
   operatorBox.appendChild(createKeywordChip(",", false, "op", ", "));
-  (problemItem.operator_on || []).forEach((word) => {
+  keywordBundle.operator_on.forEach((word) => {
     if (word === "*" || word === "," || word === ", ") {
       return;
     }
     operatorBox.appendChild(createKeywordChip(word, false, "op"));
   });
-  (problemItem.operator_off || []).forEach((word) => {
+  keywordBundle.operator_off.forEach((word) => {
     operatorBox.appendChild(createKeywordChip(word, true, "op"));
   });
   operatorBox.appendChild(createKeywordChip("改行", false, "op", "\n"));
   const columnBox = getElement("kwColumns");
   columnBox.innerHTML = "";
-  collectColumnWords(problemItem).forEach((word) => {
+  keywordBundle.columnWordList.forEach((word) => {
     columnBox.appendChild(createKeywordChip(word, false, "col"));
   });
 }
@@ -610,11 +677,11 @@ function completeTypedWord(candidateWord) {
   const replaceStart = cursorPos - typedWord.length;
   const currentValue = inputElement.value;
   const afterText = currentValue.slice(cursorPos);
-  const problemItem = currentProblem();
+  const keywordBundle = getKeywordBundle();
   let suffixText = "";
   if (!/^\s/.test(afterText) && !/^[),;]/.test(afterText)) {
     suffixText = " ";
-  } else if (problemItem.keyword_on.indexOf(candidateWord) >= 0 && afterText === "") {
+  } else if (keywordBundle.keyword_on.indexOf(candidateWord) >= 0 && afterText === "") {
     suffixText = " ";
   }
   const addText = candidateWord + suffixText;
@@ -646,7 +713,7 @@ function updateSuggest() {
     hideSuggest();
     return;
   }
-  const problemItem = currentProblem();
+  const keywordBundle = getKeywordBundle();
   const candidatePool = [];
   function pushUnique(wordList) {
     wordList.forEach((word) => {
@@ -655,9 +722,9 @@ function updateSuggest() {
       }
     });
   }
-  pushUnique(problemItem.keyword_on);
-  pushUnique(problemItem.operator_on || []);
-  pushUnique(collectColumnWords(problemItem));
+  pushUnique(keywordBundle.keyword_on);
+  pushUnique(keywordBundle.operator_on);
+  pushUnique(keywordBundle.columnWordList);
   const letterPool = candidatePool.filter((word) => /^[A-Za-z_]/.test(word));
   const typedUpper = typedWord.toUpperCase();
   const hitList = letterPool
@@ -773,6 +840,11 @@ function renderResultEmpty() {
 function renderExpected() {
   const bodyElement = getElement("expectedBody");
   if (!bodyElement) {
+    return;
+  }
+  if (isPlaygroundMode) {
+    bodyElement.innerHTML =
+      '<p class="result-empty">SQL実験室では正解判定をしません。作った表は左の「テーブル情報」で確認できます。</p>';
     return;
   }
   const problemItem = currentProblem();
@@ -932,8 +1004,20 @@ function copyExcel(buttonElement) {
  * 返す: なし
  */
 function copyAiPrompt(buttonElement) {
-  const problemItem = currentProblem();
   const partList = [];
+  if (isPlaygroundMode) {
+    partList.push("ブラウザの PostgreSQL（PGlite）で SQL を自由に書いています。ヒントをください。");
+    partList.push("");
+    partList.push("いまある表: " + (playgroundTableNameList.join(", ") || "（まだありません）"));
+    partList.push("");
+    partList.push(sqlInputElement().value.trim() || "（まだ書いていません）");
+    if (lastRunSnapshot && lastRunSnapshot.kind === "error") {
+      partList.push("エラー：" + lastRunSnapshot.message);
+    }
+    copyWithFeedback(buttonElement, partList.join("\n"), "コピーしました");
+    return;
+  }
+  const problemItem = currentProblem();
   partList.push("SQLの問題でつまずいています。ヒントをください（答えそのものではなく、考え方のヒントをお願いします）。");
   partList.push("");
   partList.push(problemItem.prompt_text);
@@ -1017,6 +1101,124 @@ function bindAiHint() {
  * 受け取る: なし
  * 返す: なし
  */
+/**
+ * 実験室と問題演習で、バーやタブの出し分けをする。
+ *
+ * 受け取る: isOn（実験室なら true）
+ * 返す: なし
+ */
+function applyPlaygroundChrome(isOn) {
+  isPlaygroundMode = isOn;
+  getElement("hintToggle").hidden = isOn;
+  getElement("openProgress").hidden = isOn;
+  getElement("resetPlaygroundBtn").hidden = !isOn;
+  getElement("outerTabExpected").hidden = isOn;
+  getElement("levelBadge").hidden = isOn;
+  // 実験室ではヒント・想定結果・進捗をしまい、表を消すボタンだけ出す
+  if (isOn) {
+    getElement("hintRow").hidden = true;
+    getElement("levelBadge").textContent = "実験室";
+    if (outerTabName === "expected") {
+      switchOuterTab("table");
+    }
+  }
+}
+
+/**
+ * 実験室の左カラムに、いまある表を描く。
+ *
+ * 受け取る: なし
+ * 返す: なし（async）
+ */
+async function renderPlaygroundTables() {
+  const tabBoxElement = getElement("tableTabs");
+  const scrollElement = getElement("tableScroll");
+  const footElement = getElement("tableFoot");
+  try {
+    playgroundTableNameList = await listPlaygroundTableNameList();
+  } catch (listError) {
+    playgroundTableNameList = [];
+    tabBoxElement.innerHTML = "";
+    scrollElement.innerHTML =
+      '<p class="result-empty">' + escapeHtml(String(listError.message || listError)) + "</p>";
+    footElement.textContent = "";
+    return;
+  }
+  tabBoxElement.innerHTML = "";
+  // 表が 1 つも無いときは作り方だけ案内する
+  if (!playgroundTableNameList.length) {
+    activePlaygroundTableName = null;
+    scrollElement.innerHTML =
+      '<p class="result-empty">まだ表がありません。エディタに CREATE TABLE を書いて「実行」してください。作った表は次の実行でも残ります。</p>';
+    footElement.textContent = "表 0 件";
+    renderKeywords();
+    return;
+  }
+  if (
+    !activePlaygroundTableName ||
+    playgroundTableNameList.indexOf(activePlaygroundTableName) < 0
+  ) {
+    activePlaygroundTableName = playgroundTableNameList[0];
+  }
+  // 各表のタブを並べ、押した表の中身を左に出す
+  playgroundTableNameList.forEach((tableName) => {
+    const tabButton = document.createElement("button");
+    tabButton.type = "button";
+    tabButton.setAttribute("role", "tab");
+    tabButton.setAttribute("aria-selected", tableName === activePlaygroundTableName ? "true" : "false");
+    tabButton.textContent = tableName;
+    tabButton.addEventListener("click", () => {
+      activePlaygroundTableName = tableName;
+      renderPlaygroundTables();
+    });
+    tabBoxElement.appendChild(tabButton);
+  });
+  try {
+    const preview = await readPlaygroundTablePreview(activePlaygroundTableName);
+    const columnMetaList = preview.columnNameList.map((columnName, columnIndex) => {
+      const sampleValue = preview.rowValueList.length ? preview.rowValueList[0][columnIndex] : null;
+      return {
+        column_name: columnName,
+        label_ja: "",
+        value_kind: typeof sampleValue === "number" ? "num" : "txt",
+      };
+    });
+    if (preview.columnNameList.length) {
+      scrollElement.innerHTML = buildTableHtml(columnMetaList, preview.rowValueList);
+    } else {
+      scrollElement.innerHTML = '<p class="result-empty">列がありません。</p>';
+    }
+    footElement.textContent =
+      activePlaygroundTableName + " ・ 表示 " + preview.rowValueList.length + "行（最大50行）";
+  } catch (previewError) {
+    scrollElement.innerHTML =
+      '<p class="result-empty">' + escapeHtml(String(previewError.message || previewError)) + "</p>";
+    footElement.textContent = "";
+  }
+  renderKeywords();
+}
+
+/**
+ * 実験室画面を開く。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+function showPlayground() {
+  applyPlaygroundChrome(true);
+  getElement("problemText").textContent =
+    "問題はありません。CREATE TABLE で表を作り、INSERT や SELECT を続けて書けます。作った表は次の実行でも残ります。ページを閉じると消えます。";
+  sqlInputElement().placeholder =
+    "例: CREATE TABLE menus (id INTEGER, name TEXT, price INTEGER);";
+  lastRunSnapshot = null;
+  renderResultEmpty();
+  renderKeywords();
+  showExercise();
+  renderPlaygroundTables();
+  renderExpected();
+  sqlInputElement().focus();
+}
+
 function renderProblem() {
   const problemItem = currentProblem();
   const badgeElement = getElement("levelBadge");
@@ -1041,6 +1243,75 @@ function renderProblem() {
   switchOuterTab("table");
   renderExpected();
   hideSuggest();
+}
+
+/**
+ * 実験室の SQL を実行し、表一覧を更新する。表は消さない。
+ *
+ * 受け取る: bodyElement、sqlText
+ * 返す: なし
+ */
+async function runPlaygroundUserSql(bodyElement, sqlText) {
+  const startedAt = performance.now();
+  let userResult;
+  try {
+    // 成功時: 最後の結果セットを表示する。CREATE だけのときは行なし
+    userResult = await runPlaygroundSqlText(sqlText);
+  } catch (runError) {
+    lastRunSnapshot = { kind: "error", message: String(runError.message || runError) };
+    bodyElement.innerHTML =
+      '<div class="error-box"><p class="e-title">エラーが出ました。SQLを見直してください</p><code>' +
+      escapeHtml(lastRunSnapshot.message) +
+      "</code></div>";
+    getElement("liveRegion").textContent = "エラーが出ました。" + lastRunSnapshot.message;
+    await renderPlaygroundTables();
+    return;
+  }
+  const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(2);
+  lastRunSnapshot = {
+    kind: "playground",
+    columnNameList: userResult.columnNameList,
+    rowValueList: userResult.rowValueList,
+    elapsedSec,
+  };
+  const columnMetaList = userResult.columnNameList.map((columnName, columnIndex) => {
+    const sampleValue = userResult.rowValueList.length ? userResult.rowValueList[0][columnIndex] : null;
+    return {
+      column_name: columnName,
+      label_ja: "",
+      value_kind: typeof sampleValue === "number" ? "num" : "txt",
+    };
+  });
+  let resultHtml = '<div class="verdict">';
+  resultHtml +=
+    '<span class="badge-ok">実行しました</span><span class="result-meta">' +
+    userResult.rowValueList.length +
+    "行 ・ 実行時間 " +
+    elapsedSec +
+    "秒（表は残ります）</span>";
+  resultHtml += "</div>";
+  if (userResult.columnNameList.length) {
+    resultHtml +=
+      '<div class="table-scroll" style="max-height:220px">' +
+      buildTableHtml(columnMetaList, userResult.rowValueList) +
+      "</div>";
+  } else {
+    resultHtml +=
+      '<p class="result-empty">結果の行はありませんでした。CREATE / INSERT / UPDATE だけなら、左のテーブル情報を見てください。</p>';
+  }
+  resultHtml += '<div class="result-actions">';
+  resultHtml += '<button type="button" class="btn-action" id="excelCopy">Excel用コピー</button>';
+  resultHtml += "</div>";
+  bodyElement.innerHTML = resultHtml;
+  getElement("liveRegion").textContent =
+    "実行しました。" + userResult.rowValueList.length + "行です。表は次の実行でも残ります。";
+  const excelButton = getElement("excelCopy");
+  if (excelButton) {
+    excelButton.addEventListener("click", () => {
+      copyExcel(excelButton);
+    });
+  }
+  await renderPlaygroundTables();
 }
 
 /**
@@ -1069,6 +1340,11 @@ async function runUserSql() {
     bodyElement.innerHTML =
       '<div class="error-box"><p class="e-title">SQLが入力されていません</p><code>エディタにSQLを書いてから実行してください。</code></div>';
     getElement("liveRegion").textContent = "SQLが入力されていません。";
+    return;
+  }
+  // 実験室は表を初期化せず、同じスキーマへ書き続ける
+  if (isPlaygroundMode) {
+    await runPlaygroundUserSql(bodyElement, sqlText);
     return;
   }
   const problemItem = currentProblem();
@@ -1204,8 +1480,10 @@ function goToProblem(problemIndex) {
   if (problemIndex < 0 || problemIndex >= problemList.length) {
     return;
   }
+  applyPlaygroundChrome(false);
   currentProblemIndex = problemIndex;
   sqlInputElement().value = "";
+  sqlInputElement().placeholder = "ここにSQLを書いてください";
   syncLineNumbers();
   renderProblem();
   sqlInputElement().focus();
@@ -1218,6 +1496,7 @@ function goToProblem(problemIndex) {
  * 返す: なし
  */
 function showTop() {
+  applyPlaygroundChrome(false);
   getElement("exerciseView").hidden = true;
   getElement("topView").hidden = false;
   window.scrollTo(0, 0);
@@ -1556,6 +1835,25 @@ function bindUiEvents() {
     showTop();
   });
   getElement("backToTop").addEventListener("click", showTop);
+  getElement("openPlaygroundBtn").addEventListener("click", () => {
+    showPlayground();
+  });
+  getElement("resetPlaygroundBtn").addEventListener("click", async () => {
+    const willClear = window.confirm("実験室の表を全部消します。元に戻せません。");
+    // やめるを押したときは何もしない
+    if (!willClear) {
+      return;
+    }
+    try {
+      await resetPlaygroundSchema();
+      lastRunSnapshot = null;
+      renderResultEmpty();
+      await renderPlaygroundTables();
+      getElement("liveRegion").textContent = "実験室の表を全部消しました。";
+    } catch (resetError) {
+      getElement("liveRegion").textContent = String(resetError.message || resetError);
+    }
+  });
   getElement("outerTabTable").addEventListener("click", () => {
     switchOuterTab("table");
   });

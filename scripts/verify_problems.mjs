@@ -1,5 +1,5 @@
 /**
- * 5 問の模範解答が正解判定になり、違う SQL は不正解になることを見る。
+ * 5 問の模範解答が正解判定になり、実験室の表が次の実行でも残ることを見る。
  * 使い方: node scripts/verify_problems.mjs
  */
 import { readFile } from "node:fs/promises";
@@ -9,6 +9,9 @@ import {
   startSqlEngine,
   runSqlOnFreshTables,
   resultsMatch,
+  runPlaygroundSqlText,
+  listPlaygroundTableNameList,
+  resetPlaygroundSchema,
 } from "../public/sql-engine.js";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -39,20 +42,22 @@ for (const problemItem of judgedList) {
   );
 }
 
-const sandboxItem = problemFile.problems.find((item) => item.problem_id === "sandbox");
-const updateResult = await runSqlOnFreshTables(
-  sandboxItem.tables,
-  "UPDATE employees SET salary = 1; SELECT salary FROM employees ORDER BY id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY;"
+await resetPlaygroundSchema();
+await runPlaygroundSqlText(
+  "CREATE TABLE menus (id INTEGER, name TEXT); INSERT INTO menus VALUES (1, 'latte');"
 );
-if (updateResult.rowValueList[0][0] !== 1) {
-  throw new Error("sandbox UPDATE did not change this run");
+const afterCreate = await listPlaygroundTableNameList();
+if (afterCreate.indexOf("menus") < 0) {
+  throw new Error("playground CREATE TABLE did not persist in list");
 }
-const resetResult = await runSqlOnFreshTables(
-  sandboxItem.tables,
-  "SELECT salary FROM employees WHERE id = 1;"
-);
-if (resetResult.rowValueList[0][0] !== 420000) {
-  throw new Error("sandbox did not reset after UPDATE");
+const secondRun = await runPlaygroundSqlText("SELECT name FROM menus");
+if (!secondRun.rowValueList.length || secondRun.rowValueList[0][0] !== "latte") {
+  throw new Error("playground table did not survive the next SQL");
 }
-console.log("sandbox_update_reset_ok", resetResult.rowValueList[0][0]);
+await resetPlaygroundSchema();
+const afterReset = await listPlaygroundTableNameList();
+if (afterReset.length) {
+  throw new Error("playground reset left tables");
+}
+console.log("playground_persist_ok");
 console.log("verify_ok");

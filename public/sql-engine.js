@@ -2,14 +2,16 @@
  * ブラウザ内 PostgreSQL（PGlite）で SQL を実行する。
  *
  * 含まれるもの:
- * - 共有エンジンの起動と、実行ごとの表の初期化
+ * - 共有エンジンの起動と、問題実行ごとの public スキーマ初期化
  * - 問題 JSON の CREATE / INSERT 適用
  * - 利用者 SQL の実行と、模範解答との結果比較
+ * - SQL実験室用の playground スキーマ（作った表は次の実行でも残る）
  *
  * 処理の流れ:
  * 1. PGlite を 1 回だけ起動する
- * 2. 実行のたび public スキーマを作り直して表を入れる
- * 3. SQL を走らせ、列名と行の配列を返す
+ * 2. 問題は実行のたび public を作り直して表を入れる
+ * 3. 実験室は playground スキーマへ書き、問題の初期化では消さない
+ * 4. SQL を走らせ、列名と行の配列を返す
  */
 
 import { PGlite } from "./vendor/pglite/index.js";
@@ -74,8 +76,103 @@ export function getEngineStatus() {
  */
 export async function resetDatabase() {
   const database = await startSqlEngine();
+  // 実験室で search_path が playground のまま残っていると、問題の INSERT が別スキーマへ行く
+  await database.exec("SET search_path TO public;");
   await database.exec("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;");
   return database;
+}
+
+const PLAYGROUND_SCHEMA_NAME = "playground";
+
+/**
+ * 表名を SQL 識別子として安全に引用する。英数字と _ 以外は拒否する。
+ *
+ * 受け取る: rawTableName
+ * 返す: 二重引用符で囲んだ識別子
+ */
+export function quoteSafeTableName(rawTableName) {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(rawTableName)) {
+    throw new Error("表名が使えません: " + rawTableName);
+  }
+  return '"' + rawTableName.replace(/"/g, '""') + '"';
+}
+
+/**
+ * 実験室用スキーマを用意し、search_path をそこへ向ける。
+ *
+ * 受け取る: なし
+ * 返す: PGlite
+ * 処理の流れ:
+ * 1. エンジンを起動する
+ * 2. playground スキーマが無ければ作る
+ * 3. 以降の SQL が playground に当たるよう search_path を替える
+ */
+export async function ensurePlaygroundSchema() {
+  const database = await startSqlEngine();
+  await database.exec(
+    "CREATE SCHEMA IF NOT EXISTS " + PLAYGROUND_SCHEMA_NAME + "; SET search_path TO " + PLAYGROUND_SCHEMA_NAME + ";"
+  );
+  return database;
+}
+
+/**
+ * 実験室の表を全部消して空のスキーマに戻す。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+export async function resetPlaygroundSchema() {
+  const database = await startSqlEngine();
+  await database.exec(
+    "DROP SCHEMA IF EXISTS " +
+      PLAYGROUND_SCHEMA_NAME +
+      " CASCADE; CREATE SCHEMA " +
+      PLAYGROUND_SCHEMA_NAME +
+      "; SET search_path TO " +
+      PLAYGROUND_SCHEMA_NAME +
+      ";"
+  );
+}
+
+/**
+ * 実験室で SQL を実行する。表は消さない。
+ *
+ * 受け取る: sqlText
+ * 返す: runSqlText と同じ形
+ */
+export async function runPlaygroundSqlText(sqlText) {
+  const database = await ensurePlaygroundSchema();
+  return runSqlText(database, sqlText);
+}
+
+/**
+ * 実験室にある表の名前一覧を取る。
+ *
+ * 受け取る: なし
+ * 返す: 表名の配列
+ */
+export async function listPlaygroundTableNameList() {
+  const database = await ensurePlaygroundSchema();
+  const queryResult = await database.query(
+    "SELECT table_name FROM information_schema.tables " +
+      "WHERE table_schema = $1 AND table_type = 'BASE TABLE' " +
+      "ORDER BY table_name",
+    [PLAYGROUND_SCHEMA_NAME]
+  );
+  return (queryResult.rows || []).map((rowObject) => rowObject.table_name);
+}
+
+/**
+ * 実験室の 1 表を最大 50 行読む。
+ *
+ * 受け取る: tableName
+ * 返す: flatten した実行結果
+ */
+export async function readPlaygroundTablePreview(tableName) {
+  const database = await ensurePlaygroundSchema();
+  const quotedName = quoteSafeTableName(tableName);
+  const queryResult = await database.query("SELECT * FROM " + quotedName + " LIMIT 50");
+  return flattenQueryResult(queryResult);
 }
 
 /**

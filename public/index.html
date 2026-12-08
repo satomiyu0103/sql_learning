@@ -19,6 +19,15 @@
 <div class="top-inner">
 <div class="top-main">
 
+<section aria-labelledby="labTitle">
+<h2 class="top-h2" id="labTitle">問題の外で試す</h2>
+<button type="button" class="lab-entry" id="openPlaygroundBtn">
+<span class="rank-pill-card" data-rank="自由実験">実験室</span>
+<span class="rank-name">SQL実験室</span>
+<span class="rank-meta">問題はありません。CREATE TABLE で表を作れます。作った表は、次の実行でも残ります。</span>
+</button>
+</section>
+
 <section aria-labelledby="rankTitle">
 <h2 class="top-h2" id="rankTitle">ランクを選ぶ</h2>
 <div class="rank-grid" id="rankGrid"></div>
@@ -40,6 +49,7 @@
 <li>正解したら次の問題へ</li>
 </ol>
 <ul>
+<li>SQL実験室：問題と関係なく、表の作成から自由に書けます。作った表は次の実行でも残ります。</li>
 <li>キーワードカード：よく使う言葉や記号のカードです。押すとエディタに入ります。</li>
 <li>予測変換：入力の途中で候補が出ます。出ている間は ↑・↓ で選んで Tab か Enter で確定できます。</li>
 <li>「AI用に出力」：問題文・自分のSQL・実行結果をまとめてコピーします。AIに貼り付けて質問するときに使えます。</li>
@@ -99,6 +109,7 @@
 <button type="button" class="btn-ghost" id="backToTop">問題一覧へ戻る</button>
 <button type="button" class="btn-ghost" id="openProgress">進捗を表示</button>
 <button type="button" class="btn-ghost" id="aiOutput">AI用に出力</button>
+<button type="button" class="btn-danger" id="resetPlaygroundBtn" hidden>表を全部消す</button>
 </div>
 </div>
 <div class="hint-row" id="hintRow" hidden>

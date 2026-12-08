@@ -7,6 +7,7 @@
 ### Added
 
 - SQL 演習画面: Drive 試作品の UI を移植し、実行エンジンを PGlite 0.6.3（ブラウザ内 PostgreSQL）へ差し替え
-- オリジナル 5 問と自由実験: `problems.json`（本の公式データは含まない）
+- オリジナル 5 問: `problems.json`（本の公式データは含まない）
+- SQL実験室: 問題と無関係に CREATE TABLE でき、作った表は次の実行でも残る
 - ローカル確認: `scripts/smoke_pglite.mjs` と `scripts/verify_problems.mjs`
 

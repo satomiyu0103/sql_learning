@@ -24,8 +24,8 @@ node scripts/verify_problems.mjs
 
 ## できること
 
-- オリジナル 5 問（章番号つき）と、お題なしの自由実験
-- 実行のたびに表を初期化する（UPDATE しても次は元に戻る）
+- オリジナル 5 問（章番号つき）。演習は実行のたびに表を初期化する
+- **SQL実験室**: 問題なし。`CREATE TABLE` で表を作れる。作った表は次の実行でも残る（ページを閉じると消える）
 - UPDATE / INSERT / DELETE の回数制限なし
 - PostgreSQL の `OFFSET … FETCH` が通る
 
