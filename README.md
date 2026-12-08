@@ -37,15 +37,12 @@ node scripts/verify_problems.mjs
 
 問題データは `public/problems.json` です。後から問を足せます。超級は空のままです。
 
-## Cloudflare Pages（まだ push しない）
+## 公開 URL
 
-承認後に GitHub へ push してから、Pages を次でつなぎます。
+- サイト: https://sql-learning.pages.dev/
+- GitHub: https://github.com/satomiyu0103/sql_learning
 
-1. GitHub にこのリポジトリを置く（`.cursor/` と `AGENTS.md` と `doc/ai/` は `.gitignore` 済み）
-2. Cloudflare Dashboard → Workers & Pages → Connect to Git
-3. Build command: （空）
-4. Build output directory: `public`
-5. 公開 URL を Documents の `dev-projects-manifest.json` の `deploy.url` に記録する
+Cloudflare Pages は GitHub `master` とつながっています。Build command は空、出力は `public` です。`.cursor/` と `AGENTS.md` と `doc/ai/` は `.gitignore` 済みです。
 
 ## 構成
 
