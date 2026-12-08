@@ -1,0 +1,241 @@
+{
+  "book_title": "スッキリわかるSQL入門 第3版",
+  "note": "問題とデータはオリジナル。本の掲載コード・家計簿の公式 INSERT は含まない。chapter_number は学習ガイド用。",
+  "rank_order": ["初級", "中級", "上級", "超級", "自由実験"],
+  "problems": [
+    {
+      "problem_id": "q1",
+      "rank_name": "初級",
+      "question_no": "Q1",
+      "chapter_number": 3,
+      "judge_enabled": true,
+      "prompt_text": "出版年（release_year）が不明の書籍一覧を取得してください。",
+      "hint_text": "不明は IS NULL で表します",
+      "model_sql": "SELECT *\nFROM books\nWHERE release_year IS NULL;",
+      "tables": {
+        "books": {
+          "label_ja": "書籍",
+          "create_sql": "CREATE TABLE books (id INTEGER, name TEXT, release_year INTEGER, total_page INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "書名", "value_kind": "txt"},
+            {"column_name": "release_year", "label_ja": "出版年", "value_kind": "num"},
+            {"column_name": "total_page", "label_ja": "総ページ数", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "SQL入門ガイド", 2021, 240],
+            [2, "きほんのDB", null, 198],
+            [3, "データ設計の教科書", 2020, 312],
+            [4, "図解リレーショナル", null, 156],
+            [5, "実践データベース", 2022, 210],
+            [6, "はじめてのSQL", 2019, 180],
+            [7, "データ分析入門", 2023, 267],
+            [8, "Webアプリの仕組み", 2018, 230],
+            [9, "テスト設計入門", 2021, 190],
+            [10, "業務システム入門", 2017, 275],
+            [11, "クラウド活用ガイド", 2024, 205],
+            [12, "情報セキュリティ入門", 2020, 260]
+          ]
+        }
+      },
+      "keyword_on": ["SELECT", "FROM", "WHERE", "IS NULL", "AND", "OR"],
+      "keyword_off": ["GROUP BY", "JOIN", "ORDER BY"],
+      "operator_on": ["=", "<>"],
+      "operator_off": [">", "<", "+", "-"]
+    },
+    {
+      "problem_id": "q2",
+      "rank_name": "初級",
+      "question_no": "Q2",
+      "chapter_number": 4,
+      "judge_enabled": true,
+      "prompt_text": "カフェメニューから、価格が500円以上の商品の名前と価格を、価格が高い順に取り出してください。",
+      "hint_text": "menusテーブルを使います。並べ替えは ORDER BY、高い順は DESC です",
+      "model_sql": "SELECT name, price\nFROM menus\nWHERE price >= 500\nORDER BY price DESC;",
+      "tables": {
+        "menus": {
+          "label_ja": "メニュー",
+          "create_sql": "CREATE TABLE menus (id INTEGER, name TEXT, price INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "商品名", "value_kind": "txt"},
+            {"column_name": "price", "label_ja": "価格（円）", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "カフェラテ", 500],
+            [2, "チョコケーキ", 600],
+            [3, "ブレンドコーヒー", 450],
+            [4, "パンケーキ", 550],
+            [5, "ハーブティー", 400],
+            [6, "チーズケーキ", 520],
+            [7, "アイスコーヒー", 380],
+            [8, "モンブラン", 580]
+          ]
+        }
+      },
+      "keyword_on": ["SELECT", "FROM", "WHERE", "AND", "OR", "ORDER BY", "DESC", "ASC"],
+      "keyword_off": ["GROUP BY", "JOIN", "IS NULL"],
+      "operator_on": [">=", "<=", ">", "<", "=", "<>"],
+      "operator_off": ["+", "-"]
+    },
+    {
+      "problem_id": "q3",
+      "rank_name": "中級",
+      "question_no": "Q3",
+      "chapter_number": 3,
+      "judge_enabled": true,
+      "prompt_text": "開発部の社員で、給与が350000以上の人の名前と給与を取り出してください。",
+      "hint_text": "employeesテーブルを使います。条件は2つあるので AND でつなぎます。部の名前は '開発部' のように引用符で囲んで書きます",
+      "model_sql": "SELECT name, salary\nFROM employees\nWHERE department = '開発部'\n  AND salary >= 350000;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "名前", "value_kind": "txt"},
+            {"column_name": "department", "label_ja": "部署", "value_kind": "txt"},
+            {"column_name": "salary", "label_ja": "給与（円）", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "佐藤健", "開発部", 420000],
+            [2, "鈴木花", "営業部", 380000],
+            [3, "高橋翔", "開発部", 310000],
+            [4, "田中葵", "総務部", 340000],
+            [5, "伊藤陸", "開発部", 460000],
+            [6, "渡辺凛", "営業部", 295000],
+            [7, "山本湊", "開発部", 355000],
+            [8, "中村澪", "人事部", 330000]
+          ]
+        }
+      },
+      "keyword_on": ["SELECT", "FROM", "WHERE", "AND", "OR"],
+      "keyword_off": ["GROUP BY", "JOIN", "ORDER BY", "IS NULL"],
+      "operator_on": ["=", ">=", "<=", "<>"],
+      "operator_off": [">", "<", "+", "-"]
+    },
+    {
+      "problem_id": "q4",
+      "rank_name": "中級",
+      "question_no": "Q4",
+      "chapter_number": 6,
+      "judge_enabled": true,
+      "prompt_text": "商品の分類（category）ごとに、商品の数を数えてください。",
+      "hint_text": "productsテーブルを使います。数えるのは COUNT(*)、分類ごとにまとめるのは GROUP BY です",
+      "model_sql": "SELECT category, COUNT(*)\nFROM products\nGROUP BY category;",
+      "tables": {
+        "products": {
+          "label_ja": "商品",
+          "create_sql": "CREATE TABLE products (id INTEGER, name TEXT, category TEXT, price INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "商品名", "value_kind": "txt"},
+            {"column_name": "category", "label_ja": "分類", "value_kind": "txt"},
+            {"column_name": "price", "label_ja": "価格（円）", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "りんご", "食品", 150],
+            [2, "牛乳", "飲料", 220],
+            [3, "パン", "食品", 180],
+            [4, "緑茶", "飲料", 160],
+            [5, "ノート", "雑貨", 320],
+            [6, "ボールペン", "雑貨", 110],
+            [7, "チーズ", "食品", 430],
+            [8, "コーヒー豆", "飲料", 890],
+            [9, "タオル", "雑貨", 540],
+            [10, "ヨーグルト", "食品", 140]
+          ]
+        }
+      },
+      "keyword_on": ["SELECT", "FROM", "GROUP BY", "COUNT(*)", "AS"],
+      "keyword_off": ["WHERE", "JOIN", "ORDER BY", "IS NULL"],
+      "operator_on": [],
+      "operator_off": ["=", "<>", ">", "<", "+", "-"]
+    },
+    {
+      "problem_id": "q5",
+      "rank_name": "上級",
+      "question_no": "Q5",
+      "chapter_number": 8,
+      "judge_enabled": true,
+      "prompt_text": "注文金額が10000円以上の注文について、注文した顧客の名前と注文金額を取り出してください。",
+      "hint_text": "orders と customers の2テーブルを使います。JOIN でつなぎ、orders.customer_id = customers.id で結びます",
+      "model_sql": "SELECT customers.name, orders.amount\nFROM orders\nJOIN customers\n  ON orders.customer_id = customers.id\nWHERE orders.amount >= 10000;",
+      "tables": {
+        "customers": {
+          "label_ja": "顧客",
+          "create_sql": "CREATE TABLE customers (id INTEGER, name TEXT);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "名前", "value_kind": "txt"}
+          ],
+          "rows": [
+            [1, "佐藤健"],
+            [2, "鈴木花"],
+            [3, "高橋翔"],
+            [4, "田中葵"],
+            [5, "伊藤陸"]
+          ]
+        },
+        "orders": {
+          "label_ja": "注文",
+          "create_sql": "CREATE TABLE orders (id INTEGER, customer_id INTEGER, amount INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "customer_id", "label_ja": "顧客番号", "value_kind": "num"},
+            {"column_name": "amount", "label_ja": "注文金額（円）", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, 1, 12800],
+            [2, 2, 5400],
+            [3, 1, 32000],
+            [4, 3, 9800],
+            [5, 4, 15600],
+            [6, 5, 45000],
+            [7, 2, 11000]
+          ]
+        }
+      },
+      "keyword_on": ["SELECT", "FROM", "JOIN", "ON", "WHERE", "AND"],
+      "keyword_off": ["GROUP BY", "ORDER BY", "IS NULL"],
+      "operator_on": [">=", "="],
+      "operator_off": ["<>", ">", "<", "+", "-"]
+    },
+    {
+      "problem_id": "sandbox",
+      "rank_name": "自由実験",
+      "question_no": "自由",
+      "chapter_number": 5,
+      "judge_enabled": false,
+      "prompt_text": "お題はありません。下の表を好きな SQL で操作できます。実行のたびに表は最初の状態に戻ります。UPDATE / INSERT / DELETE の回数制限はありません。PostgreSQL の OFFSET … FETCH も使えます。",
+      "hint_text": "例: UPDATE employees SET salary = salary + 1000 WHERE department = '開発部'; のあと SELECT * FROM employees; を書くと、今回の実行結果だけが変わります。次に実行すると表は元に戻ります。",
+      "model_sql": "",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "名前", "value_kind": "txt"},
+            {"column_name": "department", "label_ja": "部署", "value_kind": "txt"},
+            {"column_name": "salary", "label_ja": "給与（円）", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "佐藤健", "開発部", 420000],
+            [2, "鈴木花", "営業部", 380000],
+            [3, "高橋翔", "開発部", 310000],
+            [4, "田中葵", "総務部", 340000],
+            [5, "伊藤陸", "開発部", 460000],
+            [6, "渡辺凛", "営業部", 295000],
+            [7, "山本湊", "開発部", 355000],
+            [8, "中村澪", "人事部", 330000]
+          ]
+        }
+      },
+      "keyword_on": ["SELECT", "FROM", "WHERE", "UPDATE", "SET", "INSERT", "INTO", "VALUES", "DELETE", "ORDER BY", "OFFSET", "FETCH", "NEXT", "ROWS", "ONLY"],
+      "keyword_off": ["JOIN", "GROUP BY"],
+      "operator_on": ["=", ">=", "<=", "<>", "+", "-"],
+      "operator_off": []
+    }
+  ]
+}

@@ -1,0 +1,269 @@
+/**
+ * ブラウザ内 PostgreSQL（PGlite）で SQL を実行する。
+ *
+ * 含まれるもの:
+ * - 共有エンジンの起動と、実行ごとの表の初期化
+ * - 問題 JSON の CREATE / INSERT 適用
+ * - 利用者 SQL の実行と、模範解答との結果比較
+ *
+ * 処理の流れ:
+ * 1. PGlite を 1 回だけ起動する
+ * 2. 実行のたび public スキーマを作り直して表を入れる
+ * 3. SQL を走らせ、列名と行の配列を返す
+ */
+
+import { PGlite } from "./vendor/pglite/index.js";
+
+let sharedDatabase = null;
+let engineReady = false;
+let engineLoadError = null;
+
+/**
+ * PGlite を起動する。2回目以降は同じインスタンスを返す。
+ *
+ * 受け取る: なし
+ * 返す: 共有の PGlite
+ * 処理の流れ:
+ * 1. すでに起動済みならそれを返す
+ * 2. まだなら new PGlite() して待つ
+ */
+export async function startSqlEngine() {
+  // すでに起動できているときは作り直さない（Wasm の読み込みが重いため）
+  if (sharedDatabase) {
+    return sharedDatabase;
+  }
+  try {
+    sharedDatabase = new PGlite();
+    // waitReady がある版では Wasm の起動完了を待つ。無い版は最初の query で待つ
+    if (sharedDatabase.waitReady) {
+      await sharedDatabase.waitReady;
+    }
+    engineReady = true;
+    engineLoadError = null;
+    return sharedDatabase;
+  } catch (loadError) {
+    // 失敗時: Wasm が読めない・ブラウザ非対応など。画面側でメッセージを出す
+    engineLoadError = loadError;
+    engineReady = false;
+    throw loadError;
+  }
+}
+
+/**
+ * エンジンが使えるか。
+ *
+ * 受け取る: なし
+ * 返す: { ready, errorMessage }
+ */
+export function getEngineStatus() {
+  let errorMessage = "";
+  if (engineLoadError) {
+    errorMessage = String(engineLoadError.message || engineLoadError);
+  }
+  return { ready: engineReady, errorMessage };
+}
+
+/**
+ * 実行のたびに空のデータベースにする。壊した表が次の実行に残らないようにする。
+ *
+ * 受け取る: なし
+ * 返す: 初期化済みの PGlite
+ * 処理の流れ:
+ * 1. エンジンを起動する
+ * 2. public スキーマを捨てて作り直す
+ */
+export async function resetDatabase() {
+  const database = await startSqlEngine();
+  await database.exec("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;");
+  return database;
+}
+
+/**
+ * 問題の表定義を CREATE と INSERT で入れる。
+ *
+ * 受け取る: database（PGlite）、tableMap（問題 JSON の tables）
+ * 返す: なし
+ * 処理の流れ:
+ * 1. 各表について CREATE TABLE を実行する
+ * 2. 各行をプレースホルダ付き INSERT で入れる（値はパラメータ。SQL 文字列に埋め込まない）
+ */
+export async function applyTableDefinitions(database, tableMap) {
+  const tableNameList = Object.keys(tableMap);
+  // 各表について CREATE してから行を入れる
+  for (let tableIndex = 0; tableIndex < tableNameList.length; tableIndex += 1) {
+    const tableName = tableNameList[tableIndex];
+    const tableDef = tableMap[tableName];
+    await database.exec(tableDef.create_sql);
+    const columnNameList = tableDef.columns.map((column) => column.column_name);
+    const rowList = tableDef.rows || [];
+    // 各行を 1 件ずつ INSERT する
+    for (let rowIndex = 0; rowIndex < rowList.length; rowIndex += 1) {
+      const rowValues = rowList[rowIndex];
+      const placeholderList = columnNameList.map((_, columnIndex) => `$${columnIndex + 1}`);
+      const insertSql =
+        `INSERT INTO ${tableName} (${columnNameList.join(", ")}) ` +
+        `VALUES (${placeholderList.join(", ")})`;
+      await database.query(insertSql, rowValues);
+    }
+  }
+}
+
+/**
+ * セルの値を比較用にそろえる（bigint や数字の文字列を数値にする）。
+ *
+ * 受け取る: cellValue
+ * 返す: 比較に使う値
+ */
+export function normalizeCellValue(cellValue) {
+  if (cellValue === null || cellValue === undefined) {
+    return null;
+  }
+  if (typeof cellValue === "bigint") {
+    return Number(cellValue);
+  }
+  if (typeof cellValue === "string" && /^-?\d+$/.test(cellValue)) {
+    const asNumber = Number(cellValue);
+    // 安全な整数の範囲なら数値として扱う（COUNT が文字列で返ることがある）
+    if (Number.isSafeInteger(asNumber)) {
+      return asNumber;
+    }
+  }
+  return cellValue;
+}
+
+/**
+ * PGlite の 1 結果を、列名配列と行の二次元配列に変換する。
+ *
+ * 受け取る: queryResult（PGlite の query / exec の 1 件）
+ * 返す: { columnNameList, rowValueList, affectedRowCount }
+ */
+export function flattenQueryResult(queryResult) {
+  const fieldList = queryResult.fields || [];
+  const columnNameList = fieldList.map((field) => field.name);
+  const objectRowList = queryResult.rows || [];
+  const rowValueList = objectRowList.map((rowObject) =>
+    columnNameList.map((columnName) => normalizeCellValue(rowObject[columnName]))
+  );
+  const affectedRowCount = queryResult.affectedRows ?? queryResult.rowCount ?? 0;
+  return { columnNameList, rowValueList, affectedRowCount };
+}
+
+/**
+ * SQL 文字列を実行し、最後の結果セットを返す。
+ *
+ * 受け取る: database、sqlText
+ * 返す: { columnNameList, rowValueList, affectedRowCount, elapsedMs }
+ * 処理の流れ:
+ * 1. 開始時刻を取る
+ * 2. exec で複数文もまとめて実行する
+ * 3. 最後の結果を表の形に変換する
+ */
+export async function runSqlText(database, sqlText) {
+  const startedAt = performance.now();
+  const execReturn = await database.exec(sqlText);
+  const elapsedMs = Math.round(performance.now() - startedAt);
+  let resultList = execReturn;
+  // exec が配列ではなく { results } の形で返る版に合わせる
+  if (execReturn && !Array.isArray(execReturn) && Array.isArray(execReturn.results)) {
+    resultList = execReturn.results;
+  }
+  if (!Array.isArray(resultList) || resultList.length === 0) {
+    return { columnNameList: [], rowValueList: [], affectedRowCount: 0, elapsedMs };
+  }
+  const lastResult = resultList[resultList.length - 1];
+  const flattened = flattenQueryResult(lastResult);
+  return { ...flattened, elapsedMs };
+}
+
+/**
+ * 問題の初期表を入れたうえで SQL を実行する。実行後は表を捨てない（呼び出し側が次で reset する）。
+ *
+ * 受け取る: tableMap、sqlText
+ * 返す: runSqlText と同じ形
+ */
+export async function runSqlOnFreshTables(tableMap, sqlText) {
+  const database = await resetDatabase();
+  await applyTableDefinitions(database, tableMap);
+  return runSqlText(database, sqlText);
+}
+
+/**
+ * 行を文字列化して並べ替え用のキーにする。
+ *
+ * 受け取る: rowValues（1行の配列）
+ * 返す: 比較用文字列
+ */
+function rowSortKey(rowValues) {
+  return JSON.stringify(rowValues);
+}
+
+/**
+ * 利用者の結果と模範解答の結果が同じかを見る。
+ *
+ * 受け取る: userResult、modelResult、modelSql（ORDER BY が無ければ行順を無視する）
+ * 返す: true / false
+ * 処理の流れ:
+ * 1. 列数が違うなら不一致
+ * 2. 列名を小文字で比べる
+ * 3. 行数を比べる
+ * 4. 模範に ORDER BY が無ければ両方を並べ替えてからセルを比べる
+ */
+export function resultsMatch(userResult, modelResult, modelSql) {
+  const userColumns = userResult.columnNameList || [];
+  const modelColumns = modelResult.columnNameList || [];
+  if (userColumns.length !== modelColumns.length) {
+    return false;
+  }
+  // 各列名を小文字にして順番どおり一致するか見る
+  for (let columnIndex = 0; columnIndex < modelColumns.length; columnIndex += 1) {
+    if (String(userColumns[columnIndex]).toLowerCase() !== String(modelColumns[columnIndex]).toLowerCase()) {
+      return false;
+    }
+  }
+  let userRows = (userResult.rowValueList || []).map((row) => row.map(normalizeCellValue));
+  let modelRows = (modelResult.rowValueList || []).map((row) => row.map(normalizeCellValue));
+  if (userRows.length !== modelRows.length) {
+    return false;
+  }
+  const modelSqlUpper = String(modelSql || "").toUpperCase();
+  const hasOrderBy = modelSqlUpper.indexOf("ORDER BY") >= 0;
+  // 模範に並べ替え指定が無いときは、行の順は問わない
+  if (!hasOrderBy) {
+    userRows = userRows.slice().sort((leftRow, rightRow) => {
+      const leftKey = rowSortKey(leftRow);
+      const rightKey = rowSortKey(rightRow);
+      if (leftKey < rightKey) {
+        return -1;
+      }
+      if (leftKey > rightKey) {
+        return 1;
+      }
+      return 0;
+    });
+    modelRows = modelRows.slice().sort((leftRow, rightRow) => {
+      const leftKey = rowSortKey(leftRow);
+      const rightKey = rowSortKey(rightRow);
+      if (leftKey < rightKey) {
+        return -1;
+      }
+      if (leftKey > rightKey) {
+        return 1;
+      }
+      return 0;
+    });
+  }
+  // 各行・各セルを同じ順で比べる
+  for (let rowIndex = 0; rowIndex < modelRows.length; rowIndex += 1) {
+    const userRow = userRows[rowIndex];
+    const modelRow = modelRows[rowIndex];
+    if (userRow.length !== modelRow.length) {
+      return false;
+    }
+    for (let cellIndex = 0; cellIndex < modelRow.length; cellIndex += 1) {
+      if (userRow[cellIndex] !== modelRow[cellIndex]) {
+        return false;
+      }
+    }
+  }
+  return true;
+}

@@ -6,4 +6,7 @@
 
 ### Added
 
-- Web 静的テンプレ agent 運用の初期構成
+- SQL 演習画面: Drive 試作品の UI を移植し、実行エンジンを PGlite 0.6.3（ブラウザ内 PostgreSQL）へ差し替え
+- オリジナル 5 問と自由実験: `problems.json`（本の公式データは含まない）
+- ローカル確認: `scripts/smoke_pglite.mjs` と `scripts/verify_problems.mjs`
+
