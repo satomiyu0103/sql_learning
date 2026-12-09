@@ -24,6 +24,7 @@ import {
   readPlaygroundTablePreview,
   readPlaygroundColumnTypeMap,
   readPlaygroundIndexColumnMap,
+  formatWrittenSqlTypeForDisplay,
   resetPlaygroundSchema,
 } from "./sql-engine.js";
 
@@ -798,13 +799,48 @@ function renderTableTabs() {
 }
 
 /**
+ * CREATE TABLE の括弧内を、列定義ごとに分ける。括弧の中のカンマは切らない。
+ *
+ * 受け取る: insideText（最初の ( と最後の ) の間）
+ * 返す: 列定義の文字列配列
+ */
+function splitSqlColumnDefinitionList(insideText) {
+  const partList = [];
+  let currentText = "";
+  let parenDepth = 0;
+  // 各文字を見て、括弧の外のカンマで列を切る
+  for (let charIndex = 0; charIndex < insideText.length; charIndex += 1) {
+    const currentChar = insideText.charAt(charIndex);
+    // 型の CHAR(8) や NUMERIC(10,2) の括弧の深さだけ数える
+    if (currentChar === "(") {
+      parenDepth += 1;
+    }
+    if (currentChar === ")") {
+      parenDepth -= 1;
+    }
+    // 括弧の外のカンマだけが列の区切り
+    if (currentChar === "," && parenDepth === 0) {
+      partList.push(currentText);
+      currentText = "";
+    } else {
+      currentText += currentChar;
+    }
+  }
+  // 最後の列定義はカンマで終わらないので、残った文字を 1 件として足す
+  if (currentText) {
+    partList.push(currentText);
+  }
+  return partList;
+}
+
+/**
  * CREATE TABLE 文から、列名と型の対応を読む。
  *
  * 受け取る: createSql
- * 返す: { 列名（小文字）: 型名（小文字） }
+ * 返す: { 列名（小文字）: 型名（CHAR(8) など） }
  * 処理の流れ:
  * 1. 最初の ( から最後の ) までを取り出す
- * 2. カンマで列定義を分ける
+ * 2. カンマで列定義を分ける（型の括弧の中は切らない）
  * 3. 「列名 型」の形だけ対応表に入れる
  */
 function parseColumnTypeMapFromCreateSql(createSql) {
@@ -816,12 +852,17 @@ function parseColumnTypeMapFromCreateSql(createSql) {
     return columnTypeMap;
   }
   const insideText = createSql.slice(openPos + 1, closePos);
-  const partList = insideText.split(",");
+  const partList = splitSqlColumnDefinitionList(insideText);
   // 各「列名 型」について対応表へ入れる
   partList.forEach((partText) => {
-    const matchList = partText.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)/);
+    const matchList = partText
+      .trim()
+      .match(
+        /^([A-Za-z_][A-Za-z0-9_]*)\s+((?:DOUBLE\s+PRECISION|CHARACTER\s+VARYING|[A-Za-z_][A-Za-z0-9_]*)(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?)/i
+      );
+    // 「列名 型」の先頭だけ取れたとき、型を CHAR(8) の形で覚える
     if (matchList) {
-      columnTypeMap[matchList[1].toLowerCase()] = matchList[2].toLowerCase();
+      columnTypeMap[matchList[1].toLowerCase()] = formatWrittenSqlTypeForDisplay(matchList[2]);
     }
   });
   return columnTypeMap;

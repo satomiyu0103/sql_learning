@@ -201,19 +201,113 @@ export async function readPlaygroundTablePreview(tableName) {
 }
 
 /**
+ * PostgreSQL の型名を、CREATE TABLE でよく書く形に直す。
+ *
+ * 受け取る: catalogTypeName（character など）、characterLength、numericPrecision、numericScale
+ * 返す: CHAR(8) / VARCHAR(999) / DATE などの表示用文字列
+ * 処理の流れ:
+ * 1. character varying を VARCHAR、character を CHAR にする
+ * 2. CHAR / VARCHAR には文字数を付ける
+ * 3. NUMERIC / DECIMAL には桁数を付ける（INTEGER の桁数は付けない）
+ */
+export function formatSqlTypeNameForDisplay(
+  catalogTypeName,
+  characterLength,
+  numericPrecision,
+  numericScale
+) {
+  const lowerTypeName = String(catalogTypeName || "")
+    .trim()
+    .toLowerCase();
+  // 型名が空なら、表示する文字も空にする
+  if (!lowerTypeName) {
+    return "";
+  }
+  const typeAliasMap = {
+    "character varying": "VARCHAR",
+    character: "CHAR",
+    varchar: "VARCHAR",
+    bpchar: "CHAR",
+    char: "CHAR",
+    integer: "INTEGER",
+    int: "INTEGER",
+    int4: "INTEGER",
+    bigint: "BIGINT",
+    smallint: "SMALLINT",
+    text: "TEXT",
+    date: "DATE",
+    boolean: "BOOLEAN",
+    bool: "BOOLEAN",
+    "timestamp without time zone": "TIMESTAMP",
+    "timestamp with time zone": "TIMESTAMPTZ",
+    "time without time zone": "TIME",
+    numeric: "NUMERIC",
+    decimal: "DECIMAL",
+    real: "REAL",
+    "double precision": "DOUBLE PRECISION",
+  };
+  const displayTypeName = typeAliasMap[lowerTypeName] || String(catalogTypeName).trim().toUpperCase();
+  const hasCharacterLength =
+    characterLength !== null && characterLength !== undefined && characterLength !== "";
+  // CHAR / VARCHAR には CREATE TABLE と同じく文字数を付ける
+  if (
+    hasCharacterLength &&
+    (lowerTypeName === "character" ||
+      lowerTypeName === "character varying" ||
+      lowerTypeName === "varchar" ||
+      lowerTypeName === "bpchar" ||
+      lowerTypeName === "char")
+  ) {
+    return displayTypeName + "(" + characterLength + ")";
+  }
+  const hasNumericPrecision =
+    numericPrecision !== null && numericPrecision !== undefined && numericPrecision !== "";
+  // NUMERIC / DECIMAL だけ桁数を付ける。INTEGER の 32 などは付けない
+  if (hasNumericPrecision && (lowerTypeName === "numeric" || lowerTypeName === "decimal")) {
+    const hasNumericScale =
+      numericScale !== null && numericScale !== undefined && numericScale !== "" && Number(numericScale) !== 0;
+    // 小数桁があるときだけ (10,2) の形にする
+    if (hasNumericScale) {
+      return displayTypeName + "(" + numericPrecision + "," + numericScale + ")";
+    }
+    return displayTypeName + "(" + numericPrecision + ")";
+  }
+  return displayTypeName;
+}
+
+/**
+ * CREATE TABLE に書いた型名を、画面表示用にそろえる。
+ *
+ * 受け取る: writtenTypeText（CHAR(8) や varchar(999) など）
+ * 返す: CHAR(8) / VARCHAR(999) などの文字列
+ */
+export function formatWrittenSqlTypeForDisplay(writtenTypeText) {
+  const rawText = String(writtenTypeText || "").trim();
+  // 空文字は型が無い列として扱う
+  if (!rawText) {
+    return "";
+  }
+  const openParenPos = rawText.indexOf("(");
+  const typeNamePart = (openParenPos >= 0 ? rawText.slice(0, openParenPos) : rawText).trim();
+  const lengthPart = openParenPos >= 0 ? rawText.slice(openParenPos).replace(/\s+/g, "") : "";
+  return formatSqlTypeNameForDisplay(typeNamePart, null, null, null) + lengthPart;
+}
+
+/**
  * 実験室の 1 表について、列名とデータ型の対応を取る。
  *
  * 受け取る: tableName
- * 返す: { 列名: 型名 } のオブジェクト（型名は integer / text など）
+ * 返す: { 列名: 型名 } のオブジェクト（型名は CHAR(8) / VARCHAR(999) / DATE など）
  * 処理の流れ:
  * 1. playground スキーマを用意する
- * 2. information_schema.columns から列名と data_type を読む
- * 3. 列名をキーにした対応表を返す
+ * 2. information_schema.columns から列名と型・文字数を読む
+ * 3. CREATE TABLE でよく書く形に直して対応表を返す
  */
 export async function readPlaygroundColumnTypeMap(tableName) {
   const database = await ensurePlaygroundSchema();
   const queryResult = await database.query(
-    "SELECT column_name, data_type FROM information_schema.columns " +
+    "SELECT column_name, data_type, character_maximum_length, numeric_precision, numeric_scale " +
+      "FROM information_schema.columns " +
       "WHERE table_schema = $1 AND table_name = $2 " +
       "ORDER BY ordinal_position",
     [PLAYGROUND_SCHEMA_NAME, tableName]
@@ -222,7 +316,12 @@ export async function readPlaygroundColumnTypeMap(tableName) {
   const rowObjectList = queryResult.rows || [];
   // 各列について、画面表示用の型名を対応表へ入れる
   rowObjectList.forEach((rowObject) => {
-    columnTypeMap[rowObject.column_name] = rowObject.data_type;
+    columnTypeMap[rowObject.column_name] = formatSqlTypeNameForDisplay(
+      rowObject.data_type,
+      rowObject.character_maximum_length,
+      rowObject.numeric_precision,
+      rowObject.numeric_scale
+    );
   });
   return columnTypeMap;
 }
