@@ -28,45 +28,95 @@ import {
   resetPlaygroundSchema,
 } from "./sql-engine.js";
 
-// 実験室の予約語チップと予測変換の並び。学習で打つ順（読む→書く→作る→型）。
-const PLAYGROUND_KEYWORD_ON = [
-  "SELECT",
-  "FROM",
-  "WHERE",
-  "AND",
-  "OR",
-  "ORDER BY",
-  "GROUP BY",
-  "JOIN",
-  "ON",
-  "IS NULL",
-  "OFFSET",
-  "FETCH",
-  "NEXT",
-  "ROWS",
-  "ONLY",
-  "INSERT",
-  "INTO",
-  "VALUES",
-  "UPDATE",
-  "SET",
-  "DELETE",
-  "CREATE TABLE",
-  "CREATE VIEW",
-  "CREATE INDEX",
-  "ALTER TABLE",
-  "DROP TABLE",
-  "VIEW",
-  "INDEX",
-  "INTEGER",
-  "TEXT",
-  "PRIMARY KEY",
-  "NOT NULL",
+// 実験室の予約語。グループのスイッチで隠せる（試用）。予測変換は全グループを結合した順。
+const PLAYGROUND_KEYWORD_GROUP_LIST = [
+  {
+    groupId: "queryGroup",
+    groupLabel: "操作・条件",
+    wordList: [
+      "SELECT",
+      "FROM",
+      "WHERE",
+      "HAVING",
+      "JOIN",
+      "ON",
+      "GROUP BY",
+      "ORDER BY",
+      "INSERT",
+      "INTO",
+      "VALUES",
+      "UPDATE",
+      "SET",
+      "DELETE",
+      "OFFSET",
+      "FETCH",
+      "NEXT",
+      "ROWS",
+      "ONLY",
+    ],
+  },
+  {
+    groupId: "logicGroup",
+    groupLabel: "論理・比較",
+    wordList: [
+      "AND",
+      "OR",
+      "NOT",
+      "IN",
+      "BETWEEN",
+      "LIKE",
+      "IS",
+      "NULL",
+      "IS NULL",
+      "NOT NULL",
+    ],
+  },
+  {
+    groupId: "defineGroup",
+    groupLabel: "定義・制御",
+    wordList: [
+      "CREATE TABLE",
+      "CREATE VIEW",
+      "CREATE INDEX",
+      "ALTER TABLE",
+      "DROP TABLE",
+      "CREATE",
+      "ALTER",
+      "DROP",
+      "TABLE",
+      "VIEW",
+      "INDEX",
+      "AS",
+      "DISTINCT",
+      "CASE",
+      "WHEN",
+      "THEN",
+      "ELSE",
+      "END",
+    ],
+  },
+  {
+    groupId: "typeGroup",
+    groupLabel: "型",
+    wordList: ["INTEGER", "TEXT", "PRIMARY KEY"],
+  },
 ];
+const PLAYGROUND_KEYWORD_ON = [];
+// 各グループの語を、重複なく 1 本の配列へつなぐ（チップ非表示でも予測変換は全部使う）
+PLAYGROUND_KEYWORD_GROUP_LIST.forEach((keywordGroup) => {
+  // グループ内の各語について、まだ無いときだけ足す
+  keywordGroup.wordList.forEach((word) => {
+    // 先に出た語を残す（CREATE TABLE を CREATE より先に保つ）
+    if (PLAYGROUND_KEYWORD_ON.indexOf(word) < 0) {
+      PLAYGROUND_KEYWORD_ON.push(word);
+    }
+  });
+});
 const PLAYGROUND_OPERATOR_ON = ["=", "<>", ">=", "<=", ">", "<", "+", "-"];
 
 const PROGRESS_STORAGE_KEY = "sql-learning-progress-v1";
 const KEYWORD_VISIBLE_KEY = "sql-learning-kw-visible-v1";
+const KEYWORD_GROUP_VISIBLE_KEY = "sql-learning-kw-group-v1";
 const SUGGEST_DEFAULT_KEY = "sql-learning-suggest-default-v1";
 const HIDE_DONE_KEY = "sql-learning-hide-done-v1";
 const DRAFT_STORAGE_KEY = "sql-learning-draft-v1";
@@ -939,6 +989,124 @@ function createKeywordChip(word, isDisabled, kind, insertText) {
 }
 
 /**
+ * 実験室の予約語グループを、表示／非表示の保存値つきで読む。
+ *
+ * 受け取る: なし
+ * 返す: { [groupId]: true|false }。無いキーは true
+ */
+function readKeywordGroupVisibleMap() {
+  const visibleMap = {};
+  // まだ保存が無いグループは、隠さず表示する
+  PLAYGROUND_KEYWORD_GROUP_LIST.forEach((keywordGroup) => {
+    visibleMap[keywordGroup.groupId] = true;
+  });
+  try {
+    const savedText = localStorage.getItem(KEYWORD_GROUP_VISIBLE_KEY);
+    // 保存が無いときは全部表示のまま返す
+    if (!savedText) {
+      return visibleMap;
+    }
+    const savedMap = JSON.parse(savedText);
+    // 各グループについて、明示的に OFF なら隠す
+    PLAYGROUND_KEYWORD_GROUP_LIST.forEach((keywordGroup) => {
+      // false と書いてあるグループだけ隠す。壊れた値は表示のまま
+      if (savedMap[keywordGroup.groupId] === false) {
+        visibleMap[keywordGroup.groupId] = false;
+      }
+    });
+  } catch (storageError) {
+    // JSON が壊れていても、全部表示で続行する
+    return visibleMap;
+  }
+  return visibleMap;
+}
+
+/**
+ * 予約語グループの表示／非表示を保存する。
+ *
+ * 受け取る: visibleMap
+ * 返す: なし
+ */
+function saveKeywordGroupVisibleMap(visibleMap) {
+  try {
+    localStorage.setItem(KEYWORD_GROUP_VISIBLE_KEY, JSON.stringify(visibleMap));
+  } catch (storageError) {
+    // 保存できなくても、今の画面の表示はそのまま使う
+  }
+}
+
+/**
+ * 実験室の予約語をグループに分けて描く。スイッチでグループを隠せる。
+ *
+ * 受け取る: reservedBox
+ * 返す: なし
+ * 処理の流れ:
+ * 1. 試用の説明文を置く
+ * 2. 保存した ON/OFF を読む
+ * 3. 各グループのスイッチとチップを作る
+ */
+function renderPlaygroundReservedGroups(reservedBox) {
+  reservedBox.className = "kw-reserved-groups";
+  const hintElement = document.createElement("p");
+  hintElement.className = "kw-group-hint";
+  hintElement.textContent = "グループのスイッチで、今使わない予約語を隠せます（試用）。";
+  reservedBox.appendChild(hintElement);
+
+  const visibleMap = readKeywordGroupVisibleMap();
+  // 操作・条件 → 論理・比較 → 定義・制御 → 型の順でスイッチとチップを置く
+  PLAYGROUND_KEYWORD_GROUP_LIST.forEach((keywordGroup) => {
+    const groupWrap = document.createElement("div");
+    groupWrap.className = "kw-sub-group";
+
+    const switchLabel = document.createElement("label");
+    switchLabel.className = "switch-wrap kw-group-switch";
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "kw-group-name";
+    nameSpan.textContent = keywordGroup.groupLabel;
+
+    const switchSpan = document.createElement("span");
+    switchSpan.className = "switch";
+
+    const toggleInput = document.createElement("input");
+    toggleInput.type = "checkbox";
+    toggleInput.className = "js-keyword-group-toggle";
+    const groupIsOn = visibleMap[keywordGroup.groupId] !== false;
+    toggleInput.checked = groupIsOn;
+    toggleInput.setAttribute("aria-label", keywordGroup.groupLabel + "の予約語を表示");
+
+    const stateSpan = document.createElement("span");
+    stateSpan.className = "kw-group-state";
+    stateSpan.textContent = groupIsOn ? "ON" : "OFF";
+
+    const chipsBox = document.createElement("div");
+    chipsBox.className = "kw-chips";
+    chipsBox.hidden = !groupIsOn;
+
+    // このグループの予約語チップを 1 枚ずつ足す
+    keywordGroup.wordList.forEach((word) => {
+      chipsBox.appendChild(createKeywordChip(word, false, "kw"));
+    });
+
+    toggleInput.addEventListener("change", () => {
+      const isOn = toggleInput.checked;
+      chipsBox.hidden = !isOn;
+      stateSpan.textContent = isOn ? "ON" : "OFF";
+      visibleMap[keywordGroup.groupId] = isOn;
+      saveKeywordGroupVisibleMap(visibleMap);
+    });
+
+    switchSpan.appendChild(toggleInput);
+    switchLabel.appendChild(nameSpan);
+    switchLabel.appendChild(switchSpan);
+    switchLabel.appendChild(stateSpan);
+    groupWrap.appendChild(switchLabel);
+    groupWrap.appendChild(chipsBox);
+    reservedBox.appendChild(groupWrap);
+  });
+}
+
+/**
  * キーワード帯を今の問題に合わせて描く。
  *
  * 受け取る: なし
@@ -948,12 +1116,20 @@ function renderKeywords() {
   const keywordBundle = getKeywordBundle();
   const reservedBox = getElement("kwReserved");
   reservedBox.innerHTML = "";
-  keywordBundle.keyword_on.forEach((word) => {
-    reservedBox.appendChild(createKeywordChip(word, false, "kw"));
-  });
-  keywordBundle.keyword_off.forEach((word) => {
-    reservedBox.appendChild(createKeywordChip(word, true, "kw"));
-  });
+  // 実験室は語が多いので、グループのスイッチで隠せる試しの並びにする
+  if (isPlaygroundMode) {
+    renderPlaygroundReservedGroups(reservedBox);
+  } else {
+    reservedBox.className = "kw-chips";
+    // この問題で使う予約語を、押せるチップとして並べる
+    keywordBundle.keyword_on.forEach((word) => {
+      reservedBox.appendChild(createKeywordChip(word, false, "kw"));
+    });
+    // この問題では使わない語は、灰色のチップとして残す
+    keywordBundle.keyword_off.forEach((word) => {
+      reservedBox.appendChild(createKeywordChip(word, true, "kw"));
+    });
+  }
   const operatorBox = getElement("kwOperators");
   operatorBox.innerHTML = "";
   operatorBox.appendChild(createKeywordChip("*", false, "op", "*"));

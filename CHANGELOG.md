@@ -15,6 +15,7 @@
 - ショートカット: Ctrl+Enter（Mac は Command+Enter）で実行、Ctrl+/ でコメント付け外し、複数行の Tab / Shift+Tab で字下げ
 - テーブル情報: 列名の下に integer / text などのデータ型を表示
 - 実験室テーブル情報: 表と VIEW を並べ、索引が付いている列のヘッダに `index` と出す
+- 実験室の予約語: HAVING / NOT / IN / LIKE / CASE など不足語を足し、操作・条件・論理・比較・定義・制御・型のスイッチで隠せる（試用）
 
 ### Changed
 

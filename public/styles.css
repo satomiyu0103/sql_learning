@@ -46,7 +46,7 @@ font-family:var(--sans);font-size:15px;line-height:1.55;
 button{font-family:inherit;cursor:pointer;min-height:36px}
 /* 表や入力欄はブラウザ初期値に頼らず、本文のゴシック指定を必ず継承させる（継承漏れ防止） */
 table,input,select,textarea{font-family:inherit}
-button:focus-visible,[tabindex]:focus-visible,textarea:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+button:focus-visible,[tabindex]:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 h1,h2,h3{margin:0}
 
 /* ===== サイト名の段（演習画面の一番上） ===== */
@@ -208,10 +208,17 @@ font-family:inherit;font-size:13px;padding:5px 8px;min-height:32px;max-width:160
 border:1.5px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);
 }
 .kw-body{overflow:auto;padding:10px 14px 12px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px 22px;max-height:230px}
+.kw-body:has(.kw-reserved-groups){max-height:320px}
 .kw-body[hidden]{display:none}
 .kw-group{flex:1 1 180px;min-width:160px}
 .kw-group h3{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin-bottom:7px}
 .kw-chips{display:flex;flex-wrap:wrap;gap:7px}
+.kw-reserved-groups{display:flex;flex-direction:column;gap:8px}
+.kw-group-hint{margin:0 0 2px;font-size:12.5px;color:var(--ink-soft);line-height:1.45}
+.kw-sub-group{display:flex;flex-direction:column;gap:7px}
+.kw-group-switch{min-height:44px;width:100%;max-width:280px;justify-content:flex-start}
+.kw-group-name{font-size:12.5px;font-weight:700;color:var(--ink-soft);min-width:5.5em}
+.kw-sub-group .kw-chips[hidden]{display:none}
 .kw-chip{
 font-family:var(--mono);font-size:13.5px;font-weight:600;
 background:#EFF0F6;border:1.5px solid var(--navy);color:var(--navy);
@@ -230,17 +237,17 @@ background:var(--gray-chip);border-color:var(--line);color:#A9A69C;cursor:not-al
 #editorPanel{flex:1 1 0}
 .switch-wrap{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft)}
 .switch{display:inline-flex}
-#suggestToggle,#kwToggle,#settingSuggestToggle,.js-setting-suggest,#hideDoneToggle{
+#suggestToggle,#kwToggle,#settingSuggestToggle,.js-setting-suggest,#hideDoneToggle,.js-keyword-group-toggle{
 appearance:none;-webkit-appearance:none;flex:0 0 auto;width:46px;height:26px;min-height:26px;
 border-radius:99px;background:#CFC9BB;position:relative;cursor:pointer;margin:0;border:none;
 transition:background .15s;
 }
-#suggestToggle::after,#kwToggle::after,#settingSuggestToggle::after,.js-setting-suggest::after,#hideDoneToggle::after{
+#suggestToggle::after,#kwToggle::after,#settingSuggestToggle::after,.js-setting-suggest::after,#hideDoneToggle::after,.js-keyword-group-toggle::after{
 content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
 background:#fff;transition:translate .15s;
 }
-#suggestToggle:checked,#kwToggle:checked,#settingSuggestToggle:checked,.js-setting-suggest:checked,#hideDoneToggle:checked{background:var(--orange)}
-#suggestToggle:checked::after,#kwToggle:checked::after,#settingSuggestToggle:checked::after,.js-setting-suggest:checked::after,#hideDoneToggle:checked::after{translate:20px 0}
+#suggestToggle:checked,#kwToggle:checked,#settingSuggestToggle:checked,.js-setting-suggest:checked,#hideDoneToggle:checked,.js-keyword-group-toggle:checked{background:var(--orange)}
+#suggestToggle:checked::after,#kwToggle:checked::after,#settingSuggestToggle:checked::after,.js-setting-suggest:checked::after,#hideDoneToggle:checked::after,.js-keyword-group-toggle:checked::after{translate:20px 0}
 .btn-run{
 background:var(--orange);color:#fff;border:none;border-radius:6px;
 font-size:15px;font-weight:700;padding:7px 26px;
@@ -436,7 +443,7 @@ main{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion: reduce){
 dialog#progressDrawer{transition:none}
-#suggestToggle,#suggestToggle::after,#kwToggle,#kwToggle::after{transition:none}
+#suggestToggle,#suggestToggle::after,#kwToggle,#kwToggle::after,.js-keyword-group-toggle,.js-keyword-group-toggle::after{transition:none}
 }
 
 .ad-space, #accBtnDonate, #accPanelDonate, #accBtnContact, #accPanelContact { display: none !important; }
