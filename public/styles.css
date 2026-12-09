@@ -184,6 +184,7 @@ font-family:var(--sans);flex:none;white-space:nowrap;
 }
 .table-tabs button:hover{color:var(--navy)}
 .table-tabs button[aria-selected="true"]{background:transparent;border-color:transparent;color:var(--navy);font-weight:700;border-bottom:3px solid var(--orange)}
+.table-tabs .object-kind-label{font-weight:700;font-size:11px;margin-left:4px;color:var(--ink-soft)}
 .cols-desc{font-size:12.5px;color:var(--ink-soft)}
 .table-scroll{flex:1 1 auto;overflow:auto;min-height:0}
 table.data{border-collapse:collapse;width:100%;font-size:12.8px;font-family:var(--sans)}
@@ -193,6 +194,7 @@ background:#EFF0F6;font-family:var(--sans);font-size:12.2px;position:sticky;top:
 }
 table.data thead th .jp{display:block;font-family:var(--sans);font-weight:400;font-size:11px;color:var(--ink-soft);line-height:1.2}
 table.data thead th .col-type{display:block;font-family:var(--mono);font-weight:400;font-size:11px;color:var(--ink-soft);line-height:1.2}
+table.data thead th .col-index{display:block;font-family:var(--mono);font-weight:400;font-size:11px;color:var(--ink-soft);line-height:1.2}
 td.num,th.num{text-align:right;font-family:var(--sans)}
 td.txt{font-family:var(--sans)}
 .null-cell{color:#A9A69C;font-family:var(--sans);font-size:12.5px}

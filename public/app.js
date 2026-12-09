@@ -20,9 +20,10 @@ import {
   runSqlOnFreshTables,
   resultsMatch,
   runPlaygroundSqlText,
-  listPlaygroundTableNameList,
+  listPlaygroundObjectList,
   readPlaygroundTablePreview,
   readPlaygroundColumnTypeMap,
+  readPlaygroundIndexColumnMap,
   resetPlaygroundSchema,
 } from "./sql-engine.js";
 
@@ -50,6 +51,10 @@ const PLAYGROUND_KEYWORD_ON = [
   "INTEGER",
   "TEXT",
   "PRIMARY KEY",
+  "CREATE VIEW",
+  "CREATE INDEX",
+  "VIEW",
+  "INDEX",
   "OFFSET",
   "FETCH",
   "NEXT",
@@ -64,7 +69,7 @@ const SUGGEST_DEFAULT_KEY = "sql-learning-suggest-default-v1";
 const HIDE_DONE_KEY = "sql-learning-hide-done-v1";
 const DRAFT_STORAGE_KEY = "sql-learning-draft-v1";
 const SQL_HISTORY_MAX = 20;
-const INDENT_SPACE_TEXT = "  ";
+const INDENT_SPACE_TEXT = "    ";
 const HIGHLIGHT_KEYWORD_SET = new Set([
   "SELECT",
   "FROM",
@@ -127,6 +132,8 @@ const HIGHLIGHT_KEYWORD_SET = new Set([
   "EXISTS",
   "WITH",
   "RETURNING",
+  "VIEW",
+  "INDEX",
 ]);
 const HIGHLIGHT_TYPE_SET = new Set([
   "INTEGER",
@@ -153,6 +160,8 @@ const FORMAT_TWO_WORD_CLAUSE_LIST = [
   "ORDER BY",
   "INSERT INTO",
   "CREATE TABLE",
+  "CREATE VIEW",
+  "CREATE INDEX",
   "DELETE FROM",
   "LEFT JOIN",
   "RIGHT JOIN",
@@ -179,6 +188,7 @@ let currentProblemIndex = 0;
 let activeTableName = null;
 let isPlaygroundMode = false;
 let playgroundTableNameList = [];
+let playgroundObjectList = [];
 let activePlaygroundTableName = null;
 let engineIsReady = false;
 let lastRunSnapshot = null;
@@ -731,12 +741,16 @@ function buildTableHtml(columnMetaList, rowList) {
     const typeHtml = typeText
       ? '<span class="col-type">' + escapeHtml(typeText) + "</span>"
       : "";
+    const indexHtml = columnMeta.is_indexed
+      ? '<span class="col-index">index</span>'
+      : "";
     tableHtml +=
       '<th scope="col" class="' +
       numClass +
       '">' +
       escapeHtml(columnMeta.column_name) +
       typeHtml +
+      indexHtml +
       '<span class="jp">' +
       escapeHtml(columnMeta.label_ja || "") +
       "</span></th>";
@@ -1437,7 +1451,14 @@ function copyAiPrompt(buttonElement) {
   if (isPlaygroundMode) {
     partList.push("ブラウザの PostgreSQL（PGlite）で SQL を自由に書いています。ヒントをください。");
     partList.push("");
-    partList.push("いまある表: " + (playgroundTableNameList.join(", ") || "（まだありません）"));
+    const objectLabelList = playgroundObjectList.map((objectItem) => {
+      // VIEW は名前の後ろに (VIEW) を付けて表と区別する
+      if (objectItem.objectKind === "view") {
+        return objectItem.objectName + " (VIEW)";
+      }
+      return objectItem.objectName;
+    });
+    partList.push("いまある表: " + (objectLabelList.join(", ") || "（まだありません）"));
     partList.push("");
     partList.push(sqlInputElement().value.trim() || "（まだ書いていません）");
     if (lastRunSnapshot && lastRunSnapshot.kind === "error") {
@@ -1555,7 +1576,7 @@ function applyPlaygroundChrome(isOn) {
 }
 
 /**
- * 実験室の左カラムに、いまある表を描く。
+ * 実験室の左カラムに、いまある表と VIEW を描く。
  *
  * 受け取る: なし
  * 返す: なし（async）
@@ -1565,8 +1586,10 @@ async function renderPlaygroundTables() {
   const scrollElement = getElement("tableScroll");
   const footElement = getElement("tableFoot");
   try {
-    playgroundTableNameList = await listPlaygroundTableNameList();
+    playgroundObjectList = await listPlaygroundObjectList();
+    playgroundTableNameList = playgroundObjectList.map((objectItem) => objectItem.objectName);
   } catch (listError) {
+    playgroundObjectList = [];
     playgroundTableNameList = [];
     tabBoxElement.innerHTML = "";
     scrollElement.innerHTML =
@@ -1575,12 +1598,12 @@ async function renderPlaygroundTables() {
     return;
   }
   tabBoxElement.innerHTML = "";
-  // 表が 1 つも無いときは作り方だけ案内する
-  if (!playgroundTableNameList.length) {
+  // 表も VIEW も無いときは作り方だけ案内する
+  if (!playgroundObjectList.length) {
     activePlaygroundTableName = null;
     scrollElement.innerHTML =
-      '<p class="result-empty">まだ表がありません。エディタに CREATE TABLE を書いて「実行」してください。作った表は次の実行でも残ります。</p>';
-    footElement.textContent = "表 0 件";
+      '<p class="result-empty">まだ表も VIEW もありません。エディタに CREATE TABLE または CREATE VIEW を書いて「実行」してください。作った表と VIEW は次の実行でも残ります。</p>';
+    footElement.textContent = "表・VIEW 0 件";
     renderKeywords();
     return;
   }
@@ -1590,15 +1613,24 @@ async function renderPlaygroundTables() {
   ) {
     activePlaygroundTableName = playgroundTableNameList[0];
   }
-  // 各表のタブを並べ、押した表の中身を左に出す
-  playgroundTableNameList.forEach((tableName) => {
+  // 各表・VIEW のタブを並べ、押した対象の中身を左に出す
+  playgroundObjectList.forEach((objectItem) => {
+    const objectName = objectItem.objectName;
     const tabButton = document.createElement("button");
     tabButton.type = "button";
     tabButton.setAttribute("role", "tab");
-    tabButton.setAttribute("aria-selected", tableName === activePlaygroundTableName ? "true" : "false");
-    tabButton.textContent = tableName;
+    tabButton.setAttribute("aria-selected", objectName === activePlaygroundTableName ? "true" : "false");
+    tabButton.textContent = objectName;
+    // VIEW は名前の横に VIEW と出す（色だけに頼らない）
+    if (objectItem.objectKind === "view") {
+      const kindLabel = document.createElement("span");
+      kindLabel.className = "object-kind-label";
+      kindLabel.textContent = " VIEW";
+      tabButton.appendChild(kindLabel);
+      tabButton.setAttribute("aria-label", objectName + "（VIEW）");
+    }
     tabButton.addEventListener("click", () => {
-      activePlaygroundTableName = tableName;
+      activePlaygroundTableName = objectName;
       renderPlaygroundTables();
     });
     tabBoxElement.appendChild(tabButton);
@@ -1611,23 +1643,44 @@ async function renderPlaygroundTables() {
     } catch (typeLookupError) {
       columnTypeMap = {};
     }
+    let indexColumnMap = {};
+    try {
+      indexColumnMap = await readPlaygroundIndexColumnMap(activePlaygroundTableName);
+    } catch (indexLookupError) {
+      indexColumnMap = {};
+    }
     const columnMetaList = preview.columnNameList.map((columnName, columnIndex) => {
       const sampleValue = preview.rowValueList.length ? preview.rowValueList[0][columnIndex] : null;
       const typeText = columnTypeMap[columnName] || columnTypeMap[String(columnName).toLowerCase()] || "";
+      const isIndexed =
+        !!indexColumnMap[columnName] || !!indexColumnMap[String(columnName).toLowerCase()];
       return {
         column_name: columnName,
         label_ja: "",
         value_kind: typeof sampleValue === "number" ? "num" : "txt",
         sql_type: typeText,
+        is_indexed: isIndexed,
       };
     });
+    // 列があるときだけ表を描く。無いときは案内文にする
     if (preview.columnNameList.length) {
       scrollElement.innerHTML = buildTableHtml(columnMetaList, preview.rowValueList);
     } else {
       scrollElement.innerHTML = '<p class="result-empty">列がありません。</p>';
     }
+    let kindLabelText = "";
+    playgroundObjectList.forEach((objectItem) => {
+      // いま開いている対象が VIEW なら、フッタにも VIEW と書く
+      if (objectItem.objectName === activePlaygroundTableName && objectItem.objectKind === "view") {
+        kindLabelText = "VIEW ";
+      }
+    });
     footElement.textContent =
-      activePlaygroundTableName + " ・ 表示 " + preview.rowValueList.length + "行（最大50行）";
+      kindLabelText +
+      activePlaygroundTableName +
+      " ・ 表示 " +
+      preview.rowValueList.length +
+      "行（最大50行）";
   } catch (previewError) {
     scrollElement.innerHTML =
       '<p class="result-empty">' + escapeHtml(String(previewError.message || previewError)) + "</p>";
@@ -2469,7 +2522,7 @@ function toggleLineComment(inputElement) {
 }
 
 /**
- * 複数行選択を字下げ／字下げ戻しする。1 行の Tab はスペース 2 個を挿入する。
+ * 複数行選択を字下げ／字下げ戻しする。1 行の Tab はスペース 4 個を挿入する。
  *
  * 受け取る: inputElement、isOutdent
  * 返す: なし
@@ -2480,7 +2533,7 @@ function indentSelectedLines(inputElement, isOutdent) {
   const endPos = inputElement.selectionEnd;
   const selectedText = sqlText.slice(startPos, endPos);
   const hasMultiLine = selectedText.indexOf("\n") >= 0;
-  // 1 行の Tab（字下げ戻しではない）は、今までどおりカーソル位置へスペース 2 個
+  // 1 行の Tab（字下げ戻しではない）は、カーソル位置へスペース 4 個
   if (!isOutdent && !hasMultiLine) {
     inputElement.value = sqlText.slice(0, startPos) + INDENT_SPACE_TEXT + sqlText.slice(endPos);
     inputElement.setSelectionRange(startPos + INDENT_SPACE_TEXT.length, startPos + INDENT_SPACE_TEXT.length);
@@ -2513,6 +2566,36 @@ function indentSelectedLines(inputElement, isOutdent) {
   const newBlockText = newLineList.join("\n");
   inputElement.value = sqlText.slice(0, lineStart) + newBlockText + sqlText.slice(lineEnd);
   inputElement.setSelectionRange(lineStart, lineStart + newBlockText.length);
+  syncLineNumbers();
+  scheduleDraftSave();
+}
+
+/**
+ * 改行して、いまの行の先頭の空白・タブを次の行へコピーする。
+ *
+ * 受け取る: inputElement
+ * 返す: なし
+ * 処理の流れ:
+ * 1. カーソルがある行の先頭から、空白とタブだけを取る
+ * 2. 選んでいる文字を、改行とその字下げで置き換える
+ */
+function insertNewlineKeepingIndent(inputElement) {
+  const sqlText = inputElement.value;
+  const startPos = inputElement.selectionStart;
+  const endPos = inputElement.selectionEnd;
+  const lineStart = sqlText.lastIndexOf("\n", startPos - 1) + 1;
+  let lineEnd = sqlText.indexOf("\n", startPos);
+  // 最終行には改行が無いので、文末までを今の行とする
+  if (lineEnd < 0) {
+    lineEnd = sqlText.length;
+  }
+  const currentLineText = sqlText.slice(lineStart, lineEnd);
+  const indentMatch = currentLineText.match(/^[ \t]*/);
+  const indentText = indentMatch ? indentMatch[0] : "";
+  const insertText = "\n" + indentText;
+  inputElement.value = sqlText.slice(0, startPos) + insertText + sqlText.slice(endPos);
+  const nextPos = startPos + insertText.length;
+  inputElement.setSelectionRange(nextPos, nextPos);
   syncLineNumbers();
   scheduleDraftSave();
 }
@@ -2638,7 +2721,7 @@ function readFormatClauseAt(tokenList, tokenIndex) {
 }
 
 /**
- * 予約語の前で改行し、句の中をスペース 2 個で字下げした SQL を返す。
+ * 予約語の前で改行し、句の中をスペース 4 個で字下げした SQL を返す。
  *
  * 受け取る: sqlText
  * 返す: 整形した文字列
@@ -2881,6 +2964,12 @@ function bindUiEvents() {
     if (keyEvent.key === "Tab") {
       keyEvent.preventDefault();
       indentSelectedLines(inputElement, keyEvent.shiftKey);
+      return;
+    }
+    // 予測変換が出ていない素の Enter は、前の行の字下げを引き継ぐ
+    if (keyEvent.key === "Enter") {
+      keyEvent.preventDefault();
+      insertNewlineKeepingIndent(inputElement);
     }
   });
   inputElement.addEventListener("click", () => {

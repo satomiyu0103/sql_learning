@@ -7,6 +7,7 @@
  * - 利用者 SQL の実行と、模範解答との結果比較
  * - SQL実験室用の playground スキーマ（作った表は次の実行でも残る）
  * - 実験室の列名とデータ型の対応（information_schema）
+ * - 実験室の表・VIEW 一覧と、索引が付いている列の対応
  *
  * 処理の流れ:
  * 1. PGlite を 1 回だけ起動する
@@ -147,20 +148,43 @@ export async function runPlaygroundSqlText(sqlText) {
 }
 
 /**
- * 実験室にある表の名前一覧を取る。
+ * 実験室にある表と VIEW の一覧を取る。
  *
  * 受け取る: なし
- * 返す: 表名の配列
+ * 返す: { objectName, objectKind } の配列。objectKind は table または view
+ * 処理の流れ:
+ * 1. information_schema.tables から BASE TABLE と VIEW を読む
+ * 2. 表を先に、VIEW を後に並べる
  */
-export async function listPlaygroundTableNameList() {
+export async function listPlaygroundObjectList() {
   const database = await ensurePlaygroundSchema();
   const queryResult = await database.query(
-    "SELECT table_name FROM information_schema.tables " +
-      "WHERE table_schema = $1 AND table_type = 'BASE TABLE' " +
-      "ORDER BY table_name",
+    "SELECT table_name, table_type FROM information_schema.tables " +
+      "WHERE table_schema = $1 AND table_type IN ('BASE TABLE', 'VIEW') " +
+      "ORDER BY CASE WHEN table_type = 'BASE TABLE' THEN 0 ELSE 1 END, table_name",
     [PLAYGROUND_SCHEMA_NAME]
   );
-  return (queryResult.rows || []).map((rowObject) => rowObject.table_name);
+  const objectList = [];
+  const rowObjectList = queryResult.rows || [];
+  // 各行を画面用の objectKind に直す
+  rowObjectList.forEach((rowObject) => {
+    objectList.push({
+      objectName: rowObject.table_name,
+      objectKind: rowObject.table_type === "VIEW" ? "view" : "table",
+    });
+  });
+  return objectList;
+}
+
+/**
+ * 実験室にある表の名前一覧を取る（キーワード候補用）。
+ *
+ * 受け取る: なし
+ * 返す: 表名と VIEW 名の配列
+ */
+export async function listPlaygroundTableNameList() {
+  const objectList = await listPlaygroundObjectList();
+  return objectList.map((objectItem) => objectItem.objectName);
 }
 
 /**
@@ -201,6 +225,41 @@ export async function readPlaygroundColumnTypeMap(tableName) {
     columnTypeMap[rowObject.column_name] = rowObject.data_type;
   });
   return columnTypeMap;
+}
+
+/**
+ * 実験室の 1 表について、索引が付いている列名の集合を取る。
+ *
+ * 受け取る: tableName
+ * 返す: 列名をキーにしたオブジェクト（値が true）。無い列はキー自体が無い
+ * 処理の流れ:
+ * 1. playground スキーマを用意する
+ * 2. pg_catalog からその表の索引列を読む
+ * 3. PRIMARY KEY が作る索引も含める
+ */
+export async function readPlaygroundIndexColumnMap(tableName) {
+  const database = await ensurePlaygroundSchema();
+  const indexColumnMap = {};
+  try {
+    const queryResult = await database.query(
+      "SELECT a.attname AS column_name " +
+        "FROM pg_index indexRow " +
+        "JOIN pg_class tableClass ON tableClass.oid = indexRow.indrelid " +
+        "JOIN pg_namespace schemaNs ON schemaNs.oid = tableClass.relnamespace " +
+        "JOIN pg_attribute a ON a.attrelid = tableClass.oid AND a.attnum = ANY(indexRow.indkey) " +
+        "WHERE schemaNs.nspname = $1 AND tableClass.relname = $2 AND a.attnum > 0",
+      [PLAYGROUND_SCHEMA_NAME, tableName]
+    );
+    const rowObjectList = queryResult.rows || [];
+    // 索引に含まれる各列を印用の対応表へ入れる
+    rowObjectList.forEach((rowObject) => {
+      indexColumnMap[rowObject.column_name] = true;
+    });
+  } catch (indexLookupError) {
+    // 索引の照会に失敗したら、印は付けずに空の対応表を返す
+    return {};
+  }
+  return indexColumnMap;
 }
 
 /**
