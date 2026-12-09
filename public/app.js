@@ -1746,10 +1746,11 @@ function showPlayground() {
   sqlInputElement().placeholder =
     "例: CREATE TABLE menus (id INTEGER, name TEXT, price INTEGER);";
   lastRunSnapshot = null;
-  restoreDraftIntoEditor();
   renderResultEmpty();
   renderKeywords();
+  // 演習画面を出してから下書きを戻す。hidden のままだと色分けの重ね描きが空のまま残ることがある
   showExercise();
+  restoreDraftIntoEditor();
   renderPlaygroundTables();
   renderExpected();
   sqlInputElement().focus();
@@ -2451,13 +2452,19 @@ function scheduleDraftSave() {
  *
  * 受け取る: なし
  * 返す: なし
+ * 処理の流れ:
+ * 1. いまの問題／実験室のキーで下書きを読む
+ * 2. textarea に文字を入れる（この代入は input イベントを出さない）
+ * 3. 行番号と色分けを自分で揃える
  */
 function restoreDraftIntoEditor() {
   const draftKey = currentDraftStorageKey();
   const draftMap = loadDraftMap();
   const savedText = draftKey && typeof draftMap[draftKey] === "string" ? draftMap[draftKey] : "";
   sqlInputElement().value = savedText;
+  // 修正意図: value の代入だけでは input が飛ばない。色分けは input 待ちだと透明な文字だけになる
   syncLineNumbers();
+  updateHighlight();
 }
 
 /**
@@ -2981,6 +2988,7 @@ function bindUiEvents() {
       toggleLineComment(inputElement);
       return;
     }
+    // 予測変換が出ている間は、矢印・Tab・Enter・Escape を候補操作用にする
     if (isSuggestVisible()) {
       if (keyEvent.key === "ArrowDown") {
         keyEvent.preventDefault();
@@ -3005,14 +3013,12 @@ function bindUiEvents() {
         hideSuggest();
         return;
       }
-    }
-    if (keyEvent.key === "Tab") {
+    } else if (keyEvent.key === "Tab") {
       keyEvent.preventDefault();
       indentSelectedLines(inputElement, keyEvent.shiftKey);
       return;
-    }
-    // 予測変換が出ていない素の Enter は、前の行の字下げを引き継ぐ
-    if (keyEvent.key === "Enter") {
+    } else if (keyEvent.key === "Enter") {
+      // 予測変換が無いときの Enter だけ、前の行の字下げを引き継ぐ
       keyEvent.preventDefault();
       insertNewlineKeepingIndent(inputElement);
     }
