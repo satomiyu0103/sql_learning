@@ -11,4 +11,16 @@
 - SQL実験室: 問題と無関係に CREATE TABLE でき、作った表は次の実行でも残る
 - ローカル確認: `scripts/smoke_pglite.mjs` と `scripts/verify_problems.mjs`
 - Cloudflare Pages 公開: https://sql-learning.pages.dev/（GitHub `satomiyu0103/sql_learning` の `master`）
+- SQLエディタ: 予約語・型・AS の別名の色分け、対になる括弧の強調、整形ボタン、実行履歴、問題ごとの下書き自動保存
+- ショートカット: Ctrl+Enter（Mac は Command+Enter）で実行、Ctrl+/ でコメント付け外し、複数行の Tab / Shift+Tab で字下げ
+- テーブル情報: 列名の下に integer / text などのデータ型を表示
+
+### Changed
+
+- 実験室ヘッダ: 「問題はありません」をやめ、バッジ「実験室」と「自由に SQL を試せます」にする
+- 上部ボタン: 幅が狭いときは折りたたまず 2 段に並べて全部見せる
+
+### Fixed
+
+- 日付セル: `Date` を曜日つきの長い表記にせず `2018-04-05` の形で出す
 
