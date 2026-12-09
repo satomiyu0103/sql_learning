@@ -28,7 +28,7 @@ import {
   resetPlaygroundSchema,
 } from "./sql-engine.js";
 
-// 実験室の予約語。グループのスイッチで隠せる（試用）。予測変換は全グループを結合した順。
+// 実験室の予約語。グループのスイッチで隠せる。予測変換は全グループを結合した順。
 const PLAYGROUND_KEYWORD_GROUP_LIST = [
   {
     groupId: "queryGroup",
@@ -1041,16 +1041,11 @@ function saveKeywordGroupVisibleMap(visibleMap) {
  * 受け取る: reservedBox
  * 返す: なし
  * 処理の流れ:
- * 1. 試用の説明文を置く
- * 2. 保存した ON/OFF を読む
- * 3. 各グループのスイッチとチップを作る
+ * 1. 保存した ON/OFF を読む
+ * 2. 各グループのスイッチとチップを作る
  */
 function renderPlaygroundReservedGroups(reservedBox) {
   reservedBox.className = "kw-reserved-groups";
-  const hintElement = document.createElement("p");
-  hintElement.className = "kw-group-hint";
-  hintElement.textContent = "グループのスイッチで、今使わない予約語を隠せます（試用）。";
-  reservedBox.appendChild(hintElement);
 
   const visibleMap = readKeywordGroupVisibleMap();
   // 操作・条件 → 論理・比較 → 定義・制御 → 型の順でスイッチとチップを置く
@@ -1116,7 +1111,7 @@ function renderKeywords() {
   const keywordBundle = getKeywordBundle();
   const reservedBox = getElement("kwReserved");
   reservedBox.innerHTML = "";
-  // 実験室は語が多いので、グループのスイッチで隠せる試しの並びにする
+  // 実験室は語が多いので、グループのスイッチで隠せる並びにする
   if (isPlaygroundMode) {
     renderPlaygroundReservedGroups(reservedBox);
   } else {
