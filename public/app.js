@@ -98,7 +98,16 @@ const PLAYGROUND_KEYWORD_GROUP_LIST = [
   {
     groupId: "typeGroup",
     groupLabel: "型",
-    wordList: ["INTEGER", "TEXT", "PRIMARY KEY"],
+    wordList: [
+      "INTEGER",
+      "TEXT",
+      "VARCHAR",
+      "CHAR",
+      "DATE",
+      "TIMESTAMP",
+      "BOOLEAN",
+      "PRIMARY KEY",
+    ],
   },
 ];
 const PLAYGROUND_KEYWORD_ON = [];
@@ -1385,6 +1394,8 @@ function updateSuggest() {
   pushUnique(keywordBundle.keyword_on);
   pushUnique(keywordBundle.operator_on);
   pushUnique(keywordBundle.columnWordList);
+  // 色分けしている型名は、チップに無い語（INT など）も候補にする
+  pushUnique(Array.from(HIGHLIGHT_TYPE_SET));
   const letterPool = candidatePool.filter((word) => /^[A-Za-z_]/.test(word));
   const typedUpper = typedWord.toUpperCase();
   const hitList = letterPool
@@ -3200,6 +3211,10 @@ function bindUiEvents() {
     updateHighlight();
   });
   inputElement.addEventListener("keyup", (keyEvent) => {
+    // 修正意図: 予測変換中の ↑↓ は keydown で候補を動かす。keyup で作り直すと選択が先頭に戻る
+    if (isSuggestVisible() && (keyEvent.key === "ArrowUp" || keyEvent.key === "ArrowDown")) {
+      return;
+    }
     if (
       keyEvent.key === "ArrowLeft" ||
       keyEvent.key === "ArrowRight" ||
