@@ -6,6 +6,7 @@
  * - SQL実験室（問題なし。CREATE TABLE した表は次の実行でも残る）
  * - problems.json の読み込みと進捗（localStorage）
  * - PGlite エンジンへの実行依頼と正解判定の表示
+ * - エディタの色分け・括弧・整形・履歴・下書き保存
  *
  * 処理の流れ:
  * 1. 問題 JSON を読み、エンジンを起動する
@@ -21,6 +22,7 @@ import {
   runPlaygroundSqlText,
   listPlaygroundTableNameList,
   readPlaygroundTablePreview,
+  readPlaygroundColumnTypeMap,
   resetPlaygroundSchema,
 } from "./sql-engine.js";
 
@@ -60,6 +62,116 @@ const PROGRESS_STORAGE_KEY = "sql-learning-progress-v1";
 const KEYWORD_VISIBLE_KEY = "sql-learning-kw-visible-v1";
 const SUGGEST_DEFAULT_KEY = "sql-learning-suggest-default-v1";
 const HIDE_DONE_KEY = "sql-learning-hide-done-v1";
+const DRAFT_STORAGE_KEY = "sql-learning-draft-v1";
+const SQL_HISTORY_MAX = 20;
+const INDENT_SPACE_TEXT = "  ";
+const HIGHLIGHT_KEYWORD_SET = new Set([
+  "SELECT",
+  "FROM",
+  "WHERE",
+  "AND",
+  "OR",
+  "NOT",
+  "IN",
+  "IS",
+  "NULL",
+  "LIKE",
+  "BETWEEN",
+  "JOIN",
+  "INNER",
+  "LEFT",
+  "RIGHT",
+  "FULL",
+  "OUTER",
+  "ON",
+  "GROUP",
+  "BY",
+  "ORDER",
+  "HAVING",
+  "LIMIT",
+  "OFFSET",
+  "FETCH",
+  "NEXT",
+  "ROWS",
+  "ONLY",
+  "INSERT",
+  "INTO",
+  "VALUES",
+  "UPDATE",
+  "SET",
+  "DELETE",
+  "CREATE",
+  "TABLE",
+  "DROP",
+  "ALTER",
+  "PRIMARY",
+  "KEY",
+  "AS",
+  "DISTINCT",
+  "ASC",
+  "DESC",
+  "UNION",
+  "ALL",
+  "CASE",
+  "WHEN",
+  "THEN",
+  "ELSE",
+  "END",
+  "COUNT",
+  "SUM",
+  "AVG",
+  "MIN",
+  "MAX",
+  "CAST",
+  "COALESCE",
+  "EXISTS",
+  "WITH",
+  "RETURNING",
+]);
+const HIGHLIGHT_TYPE_SET = new Set([
+  "INTEGER",
+  "INT",
+  "BIGINT",
+  "SMALLINT",
+  "TEXT",
+  "VARCHAR",
+  "CHAR",
+  "DATE",
+  "TIMESTAMP",
+  "TIME",
+  "BOOLEAN",
+  "BOOL",
+  "NUMERIC",
+  "DECIMAL",
+  "REAL",
+  "FLOAT",
+  "DOUBLE",
+  "SERIAL",
+]);
+const FORMAT_TWO_WORD_CLAUSE_LIST = [
+  "GROUP BY",
+  "ORDER BY",
+  "INSERT INTO",
+  "CREATE TABLE",
+  "DELETE FROM",
+  "LEFT JOIN",
+  "RIGHT JOIN",
+  "INNER JOIN",
+  "FULL JOIN",
+];
+const FORMAT_ONE_WORD_CLAUSE_SET = new Set([
+  "SELECT",
+  "FROM",
+  "WHERE",
+  "HAVING",
+  "JOIN",
+  "VALUES",
+  "UPDATE",
+  "SET",
+  "LIMIT",
+  "OFFSET",
+  "ON",
+]);
 
 let problemList = [];
 let rankNameList = ["初級", "中級", "上級", "超級"];
@@ -84,6 +196,8 @@ let drawerOpenRankMap = null;
 let suggestCandidateList = [];
 let suggestActiveIndex = 0;
 let lastFocusedElement = null;
+let sqlHistoryTextList = [];
+let draftSaveTimer = null;
 
 const sqlInputElement = () => document.getElementById("sqlInput");
 const lineNumsElement = () => document.getElementById("lineNums");
@@ -232,19 +346,203 @@ function collectColumnWords(problemItem) {
 }
 
 /**
- * コメントだけ色を付けた SQL 表示用 HTML を作る。利用者 SQL は必ずエスケープする。
+ * SQL の識別子に使える文字か。
+ *
+ * 受け取る: oneChar
+ * 返す: true / false
+ */
+function isSqlWordChar(oneChar) {
+  return /[A-Za-z0-9_]/.test(oneChar);
+}
+
+/**
+ * 文字列・コメントの外にある括弧の位置一覧を集める。
  *
  * 受け取る: sqlText
- * 返す: HTML 文字列
+ * 返す: { charIndex, mark } の配列。mark は ( ) [ ]
  */
-function buildHighlightHtml(sqlText) {
+function collectVisibleBracketList(sqlText) {
+  const bracketList = [];
+  let charIndex = 0;
+  const textLength = sqlText.length;
+  while (charIndex < textLength) {
+    const currentChar = sqlText.charAt(charIndex);
+    const nextChar = charIndex + 1 < textLength ? sqlText.charAt(charIndex + 1) : "";
+    // 単引用符の文字列は括弧探索の対象外にする
+    if (currentChar === "'") {
+      charIndex += 1;
+      while (charIndex < textLength) {
+        if (sqlText.charAt(charIndex) === "'") {
+          if (sqlText.charAt(charIndex + 1) === "'") {
+            charIndex += 2;
+            continue;
+          }
+          charIndex += 1;
+          break;
+        }
+        charIndex += 1;
+      }
+      continue;
+    }
+    // 二重引用符の識別子も対象外にする
+    if (currentChar === '"') {
+      charIndex += 1;
+      while (charIndex < textLength && sqlText.charAt(charIndex) !== '"') {
+        charIndex += 1;
+      }
+      if (charIndex < textLength) {
+        charIndex += 1;
+      }
+      continue;
+    }
+    // 行コメントは対象外にする
+    if (currentChar === "-" && nextChar === "-") {
+      const lineEnd = sqlText.indexOf("\n", charIndex);
+      charIndex = lineEnd === -1 ? textLength : lineEnd;
+      continue;
+    }
+    // ブロックコメントは対象外にする
+    if (currentChar === "/" && nextChar === "*") {
+      const blockEnd = sqlText.indexOf("*/", charIndex + 2);
+      charIndex = blockEnd === -1 ? textLength : blockEnd + 2;
+      continue;
+    }
+    // 見える括弧だけ位置を覚える
+    if (currentChar === "(" || currentChar === ")" || currentChar === "[" || currentChar === "]") {
+      bracketList.push({ charIndex, mark: currentChar });
+    }
+    charIndex += 1;
+  }
+  return bracketList;
+}
+
+/**
+ * カーソル位置の括弧と、対になる括弧の位置を返す。
+ *
+ * 受け取る: sqlText、cursorPos
+ * 返す: { matchIndexList, missIndexList }
+ */
+function findBracketHighlightIndexes(sqlText, cursorPos) {
+  const matchIndexList = [];
+  const missIndexList = [];
+  const bracketList = collectVisibleBracketList(sqlText);
+  if (!bracketList.length) {
+    return { matchIndexList, missIndexList };
+  }
+  let focusIndex = -1;
+  // カーソルが乗っている括弧、または直前の括弧を対象にする
+  bracketList.forEach((bracketItem) => {
+    if (bracketItem.charIndex === cursorPos || bracketItem.charIndex === cursorPos - 1) {
+      focusIndex = bracketItem.charIndex;
+    }
+  });
+  if (focusIndex < 0) {
+    return { matchIndexList, missIndexList };
+  }
+  const pairMap = { "(": ")", "[": "]", ")": "(", "]": "[" };
+  const focusChar = sqlText.charAt(focusIndex);
+  const pairChar = pairMap[focusChar];
+  const isOpening = focusChar === "(" || focusChar === "[";
+  let depthCount = 0;
+  let partnerIndex = -1;
+  // 開きなら後ろへ、閉じなら前へ、同じ深さの相手を探す
+  if (isOpening) {
+    for (let scanIndex = 0; scanIndex < bracketList.length; scanIndex += 1) {
+      const scanItem = bracketList[scanIndex];
+      if (scanItem.charIndex < focusIndex) {
+        continue;
+      }
+      if (scanItem.mark === focusChar) {
+        depthCount += 1;
+      } else if (scanItem.mark === pairChar) {
+        depthCount -= 1;
+        if (depthCount === 0) {
+          partnerIndex = scanItem.charIndex;
+          break;
+        }
+      }
+    }
+  } else {
+    for (let scanIndex = bracketList.length - 1; scanIndex >= 0; scanIndex -= 1) {
+      const scanItem = bracketList[scanIndex];
+      if (scanItem.charIndex > focusIndex) {
+        continue;
+      }
+      if (scanItem.mark === focusChar) {
+        depthCount += 1;
+      } else if (scanItem.mark === pairChar) {
+        depthCount -= 1;
+        if (depthCount === 0) {
+          partnerIndex = scanItem.charIndex;
+          break;
+        }
+      }
+    }
+  }
+  // 相手がいれば両方を目立たせ、いなければ閉じ忘れとして片方だけ印を付ける
+  if (partnerIndex >= 0) {
+    matchIndexList.push(focusIndex, partnerIndex);
+  } else {
+    missIndexList.push(focusIndex);
+  }
+  return { matchIndexList, missIndexList };
+}
+
+/**
+ * 予約語・型・別名・コメント・括弧を色分けした SQL 表示用 HTML を作る。
+ * 利用者 SQL は必ずエスケープしてから span で包む。
+ *
+ * 受け取る: sqlText、cursorPos（括弧対応用。省略可）
+ * 返す: HTML 文字列
+ * 処理の流れ:
+ * 1. カーソル位置の対括弧を調べる
+ * 2. 文字列・コメントを先に切り出す
+ * 3. 残りの語句を予約語・型・AS のあとの別名に分ける
+ * 4. 対括弧の印を足して HTML にする
+ */
+function buildHighlightHtml(sqlText, cursorPos) {
   const text = sqlText;
+  const textLength = text.length;
+  const safeCursorPos = typeof cursorPos === "number" ? cursorPos : -1;
+  const bracketMark = findBracketHighlightIndexes(text, safeCursorPos);
+  const matchIndexSet = new Set(bracketMark.matchIndexList);
+  const missIndexSet = new Set(bracketMark.missIndexList);
+
+  /**
+   * 1 文字を、括弧印付きで HTML にする。
+   */
+  function emitCharHtml(charIndex, rawPiece) {
+    const escapedPiece = escapeHtml(rawPiece);
+    if (matchIndexSet.has(charIndex) && rawPiece.length === 1) {
+      return '<span class="sql-bracket-match">' + escapedPiece + "</span>";
+    }
+    if (missIndexSet.has(charIndex) && rawPiece.length === 1) {
+      return '<span class="sql-bracket-miss">' + escapedPiece + "</span>";
+    }
+    return escapedPiece;
+  }
+
+  /**
+   * 範囲を 1 文字ずつ出し、括弧印を乗せる。
+   */
+  function emitRangeHtml(rangeStart, rangeEnd, className) {
+    let rangeHtml = "";
+    for (let rangeIndex = rangeStart; rangeIndex < rangeEnd; rangeIndex += 1) {
+      rangeHtml += emitCharHtml(rangeIndex, text.charAt(rangeIndex));
+    }
+    if (!className) {
+      return rangeHtml;
+    }
+    return '<span class="' + className + '">' + rangeHtml + "</span>";
+  }
+
   let outHtml = "";
   let charIndex = 0;
-  const textLength = text.length;
+  let expectAliasName = false;
   while (charIndex < textLength) {
     const currentChar = text.charAt(charIndex);
     const nextChar = charIndex + 1 < textLength ? text.charAt(charIndex + 1) : "";
+    // 単引用符の文字列はそのまま出す（色は付けない）
     if (currentChar === "'") {
       let quoteEnd = charIndex + 1;
       while (quoteEnd < textLength) {
@@ -258,10 +556,12 @@ function buildHighlightHtml(sqlText) {
         }
         quoteEnd += 1;
       }
-      outHtml += escapeHtml(text.slice(charIndex, quoteEnd));
+      outHtml += emitRangeHtml(charIndex, quoteEnd, "");
       charIndex = quoteEnd;
+      expectAliasName = false;
       continue;
     }
+    // 二重引用符の識別子も文字列として出す
     if (currentChar === '"') {
       let dquoteEnd = charIndex + 1;
       while (dquoteEnd < textLength && text.charAt(dquoteEnd) !== '"') {
@@ -270,19 +570,24 @@ function buildHighlightHtml(sqlText) {
       if (dquoteEnd < textLength) {
         dquoteEnd += 1;
       }
-      outHtml += escapeHtml(text.slice(charIndex, dquoteEnd));
+      const quoteClassName = expectAliasName ? "sql-alias" : "";
+      outHtml += emitRangeHtml(charIndex, dquoteEnd, quoteClassName);
       charIndex = dquoteEnd;
+      expectAliasName = false;
       continue;
     }
+    // 行コメントは緑にする
     if (currentChar === "-" && nextChar === "-") {
       let lineEnd = text.indexOf("\n", charIndex);
       if (lineEnd === -1) {
         lineEnd = textLength;
       }
-      outHtml += '<span class="sql-comment">' + escapeHtml(text.slice(charIndex, lineEnd)) + "</span>";
+      outHtml += emitRangeHtml(charIndex, lineEnd, "sql-comment");
       charIndex = lineEnd;
+      expectAliasName = false;
       continue;
     }
+    // ブロックコメントも緑にする
     if (currentChar === "/" && nextChar === "*") {
       let blockEnd = text.indexOf("*/", charIndex + 2);
       if (blockEnd === -1) {
@@ -290,11 +595,41 @@ function buildHighlightHtml(sqlText) {
       } else {
         blockEnd += 2;
       }
-      outHtml += '<span class="sql-comment">' + escapeHtml(text.slice(charIndex, blockEnd)) + "</span>";
+      outHtml += emitRangeHtml(charIndex, blockEnd, "sql-comment");
       charIndex = blockEnd;
+      expectAliasName = false;
       continue;
     }
-    outHtml += escapeHtml(currentChar);
+    // 英数字の語句を予約語・型・別名に分ける
+    if (/[A-Za-z_]/.test(currentChar)) {
+      let wordEnd = charIndex + 1;
+      while (wordEnd < textLength && isSqlWordChar(text.charAt(wordEnd))) {
+        wordEnd += 1;
+      }
+      const wordText = text.slice(charIndex, wordEnd);
+      const wordUpper = wordText.toUpperCase();
+      let wordClassName = "";
+      if (expectAliasName && !HIGHLIGHT_KEYWORD_SET.has(wordUpper) && !HIGHLIGHT_TYPE_SET.has(wordUpper)) {
+        wordClassName = "sql-alias";
+        expectAliasName = false;
+      } else if (HIGHLIGHT_TYPE_SET.has(wordUpper)) {
+        wordClassName = "sql-type";
+        expectAliasName = false;
+      } else if (HIGHLIGHT_KEYWORD_SET.has(wordUpper)) {
+        wordClassName = "sql-keyword";
+        expectAliasName = wordUpper === "AS";
+      } else {
+        expectAliasName = false;
+      }
+      outHtml += emitRangeHtml(charIndex, wordEnd, wordClassName);
+      charIndex = wordEnd;
+      continue;
+    }
+    outHtml += emitCharHtml(charIndex, currentChar);
+    // 空白以外が来たら、AS の直後待ちを取り消す（改行やスペースは待つ）
+    if (!/\s/.test(currentChar)) {
+      expectAliasName = false;
+    }
     charIndex += 1;
   }
   if (text.charAt(textLength - 1) === "\n") {
@@ -314,9 +649,10 @@ function updateHighlight() {
   if (!highlightElement) {
     return;
   }
-  highlightElement.innerHTML = buildHighlightHtml(sqlInputElement().value);
-  highlightElement.scrollTop = sqlInputElement().scrollTop;
-  highlightElement.scrollLeft = sqlInputElement().scrollLeft;
+  const inputElement = sqlInputElement();
+  highlightElement.innerHTML = buildHighlightHtml(inputElement.value, inputElement.selectionStart);
+  highlightElement.scrollTop = inputElement.scrollTop;
+  highlightElement.scrollLeft = inputElement.scrollLeft;
 }
 
 /**
@@ -337,6 +673,34 @@ function syncLineNumbers() {
 }
 
 /**
+ * Date を曜日やタイムゾーン名なしの文字列にする。
+ *
+ * 受け取る: dateValue
+ * 返す: YYYY-MM-DD または YYYY-MM-DD HH:MM:SS
+ */
+function formatDateCellText(dateValue) {
+  const utcTimeIsZero =
+    dateValue.getUTCHours() === 0 &&
+    dateValue.getUTCMinutes() === 0 &&
+    dateValue.getUTCSeconds() === 0 &&
+    dateValue.getUTCMilliseconds() === 0;
+  // DATE 型は UTC 0 時で返ることが多いので、そのときは日付だけ出す
+  if (utcTimeIsZero) {
+    const yearText = String(dateValue.getUTCFullYear());
+    const monthText = String(dateValue.getUTCMonth() + 1).padStart(2, "0");
+    const dayText = String(dateValue.getUTCDate()).padStart(2, "0");
+    return yearText + "-" + monthText + "-" + dayText;
+  }
+  const yearText = String(dateValue.getFullYear());
+  const monthText = String(dateValue.getMonth() + 1).padStart(2, "0");
+  const dayText = String(dateValue.getDate()).padStart(2, "0");
+  const hourText = String(dateValue.getHours()).padStart(2, "0");
+  const minuteText = String(dateValue.getMinutes()).padStart(2, "0");
+  const secondText = String(dateValue.getSeconds()).padStart(2, "0");
+  return yearText + "-" + monthText + "-" + dayText + " " + hourText + ":" + minuteText + ":" + secondText;
+}
+
+/**
  * セル表示用 HTML。null は「空」と出す。値はエスケープする。
  *
  * 受け取る: cellValue
@@ -345,6 +709,10 @@ function syncLineNumbers() {
 function cellHtml(cellValue) {
   if (cellValue === null || cellValue === undefined) {
     return '<span class="null-cell" aria-label="空の値">-</span>';
+  }
+  // Date はブラウザの長い日付表記にせず、データ通りの形で出す
+  if (cellValue instanceof Date && !Number.isNaN(cellValue.getTime())) {
+    return escapeHtml(formatDateCellText(cellValue));
   }
   return escapeHtml(String(cellValue));
 }
@@ -359,11 +727,16 @@ function buildTableHtml(columnMetaList, rowList) {
   let tableHtml = '<table class="data"><thead><tr>';
   columnMetaList.forEach((columnMeta) => {
     const numClass = columnMeta.value_kind === "num" ? "num" : "";
+    const typeText = columnMeta.sql_type || "";
+    const typeHtml = typeText
+      ? '<span class="col-type">' + escapeHtml(typeText) + "</span>"
+      : "";
     tableHtml +=
       '<th scope="col" class="' +
       numClass +
       '">' +
       escapeHtml(columnMeta.column_name) +
+      typeHtml +
       '<span class="jp">' +
       escapeHtml(columnMeta.label_ja || "") +
       "</span></th>";
@@ -411,6 +784,57 @@ function renderTableTabs() {
 }
 
 /**
+ * CREATE TABLE 文から、列名と型の対応を読む。
+ *
+ * 受け取る: createSql
+ * 返す: { 列名（小文字）: 型名（小文字） }
+ * 処理の流れ:
+ * 1. 最初の ( から最後の ) までを取り出す
+ * 2. カンマで列定義を分ける
+ * 3. 「列名 型」の形だけ対応表に入れる
+ */
+function parseColumnTypeMapFromCreateSql(createSql) {
+  const columnTypeMap = {};
+  const openPos = createSql.indexOf("(");
+  const closePos = createSql.lastIndexOf(")");
+  // 括弧が無い CREATE 文は読めないので空の対応表を返す
+  if (openPos < 0 || closePos < 0 || closePos <= openPos) {
+    return columnTypeMap;
+  }
+  const insideText = createSql.slice(openPos + 1, closePos);
+  const partList = insideText.split(",");
+  // 各「列名 型」について対応表へ入れる
+  partList.forEach((partText) => {
+    const matchList = partText.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)/);
+    if (matchList) {
+      columnTypeMap[matchList[1].toLowerCase()] = matchList[2].toLowerCase();
+    }
+  });
+  return columnTypeMap;
+}
+
+/**
+ * 列メタに型名を足した新しい配列を作る。
+ *
+ * 受け取る: columnMetaList、columnTypeMap（列名 → 型）
+ * 返す: sql_type 付きの列メタ配列
+ */
+function withSqlTypeOnColumnMetaList(columnMetaList, columnTypeMap) {
+  return columnMetaList.map((columnMeta) => {
+    const typeFromMap =
+      columnTypeMap[columnMeta.column_name] ||
+      columnTypeMap[String(columnMeta.column_name).toLowerCase()] ||
+      "";
+    return {
+      column_name: columnMeta.column_name,
+      label_ja: columnMeta.label_ja || "",
+      value_kind: columnMeta.value_kind,
+      sql_type: typeFromMap,
+    };
+  });
+}
+
+/**
  * 今の表の中身を描く。
  *
  * 受け取る: なし
@@ -419,7 +843,9 @@ function renderTableTabs() {
 function renderTable() {
   const problemItem = currentProblem();
   const tableDef = problemItem.tables[activeTableName];
-  getElement("tableScroll").innerHTML = buildTableHtml(tableDef.columns, tableDef.rows);
+  const columnTypeMap = parseColumnTypeMapFromCreateSql(tableDef.create_sql || "");
+  const columnMetaList = withSqlTypeOnColumnMetaList(tableDef.columns, columnTypeMap);
+  getElement("tableScroll").innerHTML = buildTableHtml(columnMetaList, tableDef.rows);
   getElement("tableFoot").textContent = "全" + tableDef.rows.length + "件";
 }
 
@@ -506,6 +932,7 @@ function insertSymbol(insertText) {
   inputElement.setSelectionRange(nextPos, nextPos);
   syncLineNumbers();
   updateSuggest();
+  scheduleDraftSave();
 }
 
 /**
@@ -534,6 +961,7 @@ function insertWordAtCursor(word) {
   inputElement.setSelectionRange(nextPos, nextPos);
   syncLineNumbers();
   updateSuggest();
+  scheduleDraftSave();
 }
 
 /**
@@ -691,6 +1119,7 @@ function completeTypedWord(candidateWord) {
   inputElement.setSelectionRange(nextPos, nextPos);
   syncLineNumbers();
   hideSuggest();
+  scheduleDraftSave();
 }
 
 /**
@@ -1113,11 +1542,12 @@ function applyPlaygroundChrome(isOn) {
   getElement("openProgress").hidden = isOn;
   getElement("resetPlaygroundBtn").hidden = !isOn;
   getElement("outerTabExpected").hidden = isOn;
-  getElement("levelBadge").hidden = isOn;
+  getElement("levelBadge").hidden = false;
   // 実験室ではヒント・想定結果・進捗をしまい、表を消すボタンだけ出す
   if (isOn) {
     getElement("hintRow").hidden = true;
     getElement("levelBadge").textContent = "実験室";
+    getElement("levelBadge").setAttribute("data-rank", "自由実験");
     if (outerTabName === "expected") {
       switchOuterTab("table");
     }
@@ -1175,12 +1605,20 @@ async function renderPlaygroundTables() {
   });
   try {
     const preview = await readPlaygroundTablePreview(activePlaygroundTableName);
+    let columnTypeMap = {};
+    try {
+      columnTypeMap = await readPlaygroundColumnTypeMap(activePlaygroundTableName);
+    } catch (typeLookupError) {
+      columnTypeMap = {};
+    }
     const columnMetaList = preview.columnNameList.map((columnName, columnIndex) => {
       const sampleValue = preview.rowValueList.length ? preview.rowValueList[0][columnIndex] : null;
+      const typeText = columnTypeMap[columnName] || columnTypeMap[String(columnName).toLowerCase()] || "";
       return {
         column_name: columnName,
         label_ja: "",
         value_kind: typeof sampleValue === "number" ? "num" : "txt",
+        sql_type: typeText,
       };
     });
     if (preview.columnNameList.length) {
@@ -1206,11 +1644,11 @@ async function renderPlaygroundTables() {
  */
 function showPlayground() {
   applyPlaygroundChrome(true);
-  getElement("problemText").textContent =
-    "問題はありません。CREATE TABLE で表を作り、INSERT や SELECT を続けて書けます。作った表は次の実行でも残ります。ページを閉じると消えます。";
+  getElement("problemText").textContent = "自由に SQL を試せます";
   sqlInputElement().placeholder =
     "例: CREATE TABLE menus (id INTEGER, name TEXT, price INTEGER);";
   lastRunSnapshot = null;
+  restoreDraftIntoEditor();
   renderResultEmpty();
   renderKeywords();
   showExercise();
@@ -1225,6 +1663,7 @@ function renderProblem() {
   const chapterLabel = problemItem.chapter_number ? " ・ 第" + problemItem.chapter_number + "章" : "";
   badgeElement.textContent = problemItem.rank_name + " " + problemItem.question_no + chapterLabel;
   badgeElement.setAttribute("data-rank", problemItem.rank_name);
+  badgeElement.hidden = false;
   getElement("problemText").textContent = problemItem.prompt_text;
   getElement("problemHint").textContent = problemItem.hint_text;
   const hintRowElement = getElement("hintRow");
@@ -1243,6 +1682,7 @@ function renderProblem() {
   switchOuterTab("table");
   renderExpected();
   hideSuggest();
+  restoreDraftIntoEditor();
 }
 
 /**
@@ -1274,6 +1714,7 @@ async function runPlaygroundUserSql(bodyElement, sqlText) {
     rowValueList: userResult.rowValueList,
     elapsedSec,
   };
+  rememberSqlHistory(sqlText);
   const columnMetaList = userResult.columnNameList.map((columnName, columnIndex) => {
     const sampleValue = userResult.rowValueList.length ? userResult.rowValueList[0][columnIndex] : null;
     return {
@@ -1386,6 +1827,7 @@ async function runUserSql() {
     rowValueList: userResult.rowValueList,
     elapsedSec,
   };
+  rememberSqlHistory(sqlText);
   if (isCorrect) {
     markProblemDone(problemItem.problem_id);
   }
@@ -1482,9 +1924,7 @@ function goToProblem(problemIndex) {
   }
   applyPlaygroundChrome(false);
   currentProblemIndex = problemIndex;
-  sqlInputElement().value = "";
   sqlInputElement().placeholder = "ここにSQLを書いてください";
-  syncLineNumbers();
   renderProblem();
   sqlInputElement().focus();
 }
@@ -1818,6 +2258,496 @@ function buildExerciseAccordion() {
 }
 
 /**
+ * 今の画面の下書き保存キーを返す。
+ *
+ * 受け取る: なし
+ * 返す: 問題 id または "playground"
+ */
+function currentDraftStorageKey() {
+  if (isPlaygroundMode) {
+    return "playground";
+  }
+  const problemItem = currentProblem();
+  if (!problemItem) {
+    return "";
+  }
+  return problemItem.problem_id;
+}
+
+/**
+ * 下書き全体を localStorage から読む。
+ *
+ * 受け取る: なし
+ * 返す: オブジェクト
+ */
+function loadDraftMap() {
+  try {
+    const rawJson = localStorage.getItem(DRAFT_STORAGE_KEY) || "{}";
+    const parsedMap = JSON.parse(rawJson);
+    if (parsedMap && typeof parsedMap === "object" && !Array.isArray(parsedMap)) {
+      return parsedMap;
+    }
+    return {};
+  } catch (parseError) {
+    return {};
+  }
+}
+
+/**
+ * 今の問題（または実験室）の SQL を下書き保存する。
+ *
+ * 受け取る: sqlText
+ * 返す: なし
+ */
+function saveDraftForCurrent(sqlText) {
+  const draftKey = currentDraftStorageKey();
+  if (!draftKey) {
+    return;
+  }
+  const draftMap = loadDraftMap();
+  draftMap[draftKey] = sqlText;
+  try {
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draftMap));
+  } catch (saveError) {
+    // 保存できなくても演習は続ける（プライベートモード等）
+  }
+}
+
+/**
+ * 今の問題の下書きを消す。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+function clearDraftForCurrent() {
+  const draftKey = currentDraftStorageKey();
+  if (!draftKey) {
+    return;
+  }
+  const draftMap = loadDraftMap();
+  delete draftMap[draftKey];
+  try {
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draftMap));
+  } catch (saveError) {
+    // 保存できなくても演習は続ける
+  }
+}
+
+/**
+ * 入力の変化を少し待ってから下書き保存する。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+function scheduleDraftSave() {
+  if (draftSaveTimer) {
+    clearTimeout(draftSaveTimer);
+  }
+  draftSaveTimer = setTimeout(() => {
+    saveDraftForCurrent(sqlInputElement().value);
+  }, 300);
+}
+
+/**
+ * 保存してある下書きをエディタへ戻す。無ければ空にする。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+function restoreDraftIntoEditor() {
+  const draftKey = currentDraftStorageKey();
+  const draftMap = loadDraftMap();
+  const savedText = draftKey && typeof draftMap[draftKey] === "string" ? draftMap[draftKey] : "";
+  sqlInputElement().value = savedText;
+  syncLineNumbers();
+}
+
+/**
+ * 実行した SQL を履歴の先頭へ足す。
+ *
+ * 受け取る: sqlText
+ * 返す: なし
+ */
+function rememberSqlHistory(sqlText) {
+  const trimmedText = String(sqlText || "").trim();
+  if (!trimmedText) {
+    return;
+  }
+  // 直前と同じ文は重複して載せない
+  if (sqlHistoryTextList[0] === trimmedText) {
+    renderSqlHistoryOptions();
+    return;
+  }
+  sqlHistoryTextList.unshift(trimmedText);
+  if (sqlHistoryTextList.length > SQL_HISTORY_MAX) {
+    sqlHistoryTextList = sqlHistoryTextList.slice(0, SQL_HISTORY_MAX);
+  }
+  renderSqlHistoryOptions();
+}
+
+/**
+ * 履歴セレクトの選択肢を描き直す。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+function renderSqlHistoryOptions() {
+  const selectElement = getElement("sqlHistorySelect");
+  if (!selectElement) {
+    return;
+  }
+  selectElement.innerHTML = "";
+  const placeholderOption = document.createElement("option");
+  placeholderOption.value = "";
+  placeholderOption.textContent = sqlHistoryTextList.length ? "履歴から戻す" : "履歴";
+  selectElement.appendChild(placeholderOption);
+  // 新しい実行から順に選択肢を足す
+  sqlHistoryTextList.forEach((historyText, historyIndex) => {
+    const optionElement = document.createElement("option");
+    optionElement.value = String(historyIndex);
+    const oneLine = historyText.replace(/\s+/g, " ").slice(0, 48);
+    optionElement.textContent = oneLine + (historyText.length > 48 ? "…" : "");
+    selectElement.appendChild(optionElement);
+  });
+}
+
+/**
+ * 履歴から選んだ SQL をエディタへ戻す。
+ *
+ * 受け取る: historyIndex
+ * 返す: なし
+ */
+function restoreSqlFromHistory(historyIndex) {
+  const historyText = sqlHistoryTextList[historyIndex];
+  if (typeof historyText !== "string") {
+    return;
+  }
+  sqlInputElement().value = historyText;
+  syncLineNumbers();
+  scheduleDraftSave();
+  sqlInputElement().focus();
+}
+
+/**
+ * 選択行（無選択ならカーソル行）の -- コメントを付け外しする。
+ *
+ * 受け取る: inputElement
+ * 返す: なし
+ */
+function toggleLineComment(inputElement) {
+  const sqlText = inputElement.value;
+  const startPos = inputElement.selectionStart;
+  const endPos = inputElement.selectionEnd;
+  const lineStart = sqlText.lastIndexOf("\n", startPos - 1) + 1;
+  let lineEnd = sqlText.indexOf("\n", endPos);
+  if (lineEnd === -1) {
+    lineEnd = sqlText.length;
+  }
+  // 行の先頭だけ選んで次の行に入っていないときは、その行を含めない
+  if (endPos > startPos && sqlText.charAt(endPos - 1) === "\n") {
+    lineEnd = endPos - 1;
+  }
+  const blockText = sqlText.slice(lineStart, lineEnd);
+  const lineList = blockText.split("\n");
+  const nonemptyLineList = lineList.filter((lineText) => lineText.trim() !== "");
+  const shouldUncomment =
+    nonemptyLineList.length > 0 && nonemptyLineList.every((lineText) => /^\s*-- ?/.test(lineText));
+  const newLineList = lineList.map((lineText) => {
+    if (shouldUncomment) {
+      return lineText.replace(/^(\s*)-- ?/, "$1");
+    }
+    if (lineText.trim() === "") {
+      return lineText;
+    }
+    return lineText.replace(/^(\s*)/, "$1-- ");
+  });
+  const newBlockText = newLineList.join("\n");
+  inputElement.value = sqlText.slice(0, lineStart) + newBlockText + sqlText.slice(lineEnd);
+  inputElement.setSelectionRange(lineStart, lineStart + newBlockText.length);
+  syncLineNumbers();
+  scheduleDraftSave();
+}
+
+/**
+ * 複数行選択を字下げ／字下げ戻しする。1 行の Tab はスペース 2 個を挿入する。
+ *
+ * 受け取る: inputElement、isOutdent
+ * 返す: なし
+ */
+function indentSelectedLines(inputElement, isOutdent) {
+  const sqlText = inputElement.value;
+  const startPos = inputElement.selectionStart;
+  const endPos = inputElement.selectionEnd;
+  const selectedText = sqlText.slice(startPos, endPos);
+  const hasMultiLine = selectedText.indexOf("\n") >= 0;
+  // 1 行の Tab（字下げ戻しではない）は、今までどおりカーソル位置へスペース 2 個
+  if (!isOutdent && !hasMultiLine) {
+    inputElement.value = sqlText.slice(0, startPos) + INDENT_SPACE_TEXT + sqlText.slice(endPos);
+    inputElement.setSelectionRange(startPos + INDENT_SPACE_TEXT.length, startPos + INDENT_SPACE_TEXT.length);
+    syncLineNumbers();
+    scheduleDraftSave();
+    return;
+  }
+  const lineStart = sqlText.lastIndexOf("\n", startPos - 1) + 1;
+  let lineEnd = sqlText.indexOf("\n", endPos);
+  if (lineEnd === -1) {
+    lineEnd = sqlText.length;
+  }
+  if (endPos > startPos && sqlText.charAt(endPos - 1) === "\n") {
+    lineEnd = endPos - 1;
+  }
+  const blockText = sqlText.slice(lineStart, lineEnd);
+  const lineList = blockText.split("\n");
+  const newLineList = lineList.map((lineText) => {
+    if (isOutdent) {
+      if (lineText.indexOf(INDENT_SPACE_TEXT) === 0) {
+        return lineText.slice(INDENT_SPACE_TEXT.length);
+      }
+      if (lineText.charAt(0) === " " || lineText.charAt(0) === "\t") {
+        return lineText.slice(1);
+      }
+      return lineText;
+    }
+    return INDENT_SPACE_TEXT + lineText;
+  });
+  const newBlockText = newLineList.join("\n");
+  inputElement.value = sqlText.slice(0, lineStart) + newBlockText + sqlText.slice(lineEnd);
+  inputElement.setSelectionRange(lineStart, lineStart + newBlockText.length);
+  syncLineNumbers();
+  scheduleDraftSave();
+}
+
+/**
+ * 整形用に SQL を語句へ分ける。
+ *
+ * 受け取る: sqlText
+ * 返す: { kind, text } の配列。kind は word / space / string / comment / punct
+ */
+function tokenizeSqlForFormat(sqlText) {
+  const tokenList = [];
+  let charIndex = 0;
+  const textLength = sqlText.length;
+  while (charIndex < textLength) {
+    const currentChar = sqlText.charAt(charIndex);
+    const nextChar = charIndex + 1 < textLength ? sqlText.charAt(charIndex + 1) : "";
+    if (currentChar === "'") {
+      let quoteEnd = charIndex + 1;
+      while (quoteEnd < textLength) {
+        if (sqlText.charAt(quoteEnd) === "'") {
+          if (sqlText.charAt(quoteEnd + 1) === "'") {
+            quoteEnd += 2;
+            continue;
+          }
+          quoteEnd += 1;
+          break;
+        }
+        quoteEnd += 1;
+      }
+      tokenList.push({ kind: "string", text: sqlText.slice(charIndex, quoteEnd) });
+      charIndex = quoteEnd;
+      continue;
+    }
+    if (currentChar === '"') {
+      let dquoteEnd = charIndex + 1;
+      while (dquoteEnd < textLength && sqlText.charAt(dquoteEnd) !== '"') {
+        dquoteEnd += 1;
+      }
+      if (dquoteEnd < textLength) {
+        dquoteEnd += 1;
+      }
+      tokenList.push({ kind: "string", text: sqlText.slice(charIndex, dquoteEnd) });
+      charIndex = dquoteEnd;
+      continue;
+    }
+    if (currentChar === "-" && nextChar === "-") {
+      let lineEnd = sqlText.indexOf("\n", charIndex);
+      if (lineEnd === -1) {
+        lineEnd = textLength;
+      }
+      tokenList.push({ kind: "comment", text: sqlText.slice(charIndex, lineEnd) });
+      charIndex = lineEnd;
+      continue;
+    }
+    if (currentChar === "/" && nextChar === "*") {
+      let blockEnd = sqlText.indexOf("*/", charIndex + 2);
+      if (blockEnd === -1) {
+        blockEnd = textLength;
+      } else {
+        blockEnd += 2;
+      }
+      tokenList.push({ kind: "comment", text: sqlText.slice(charIndex, blockEnd) });
+      charIndex = blockEnd;
+      continue;
+    }
+    if (/\s/.test(currentChar)) {
+      let spaceEnd = charIndex + 1;
+      while (spaceEnd < textLength && /\s/.test(sqlText.charAt(spaceEnd))) {
+        spaceEnd += 1;
+      }
+      tokenList.push({ kind: "space", text: sqlText.slice(charIndex, spaceEnd) });
+      charIndex = spaceEnd;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(currentChar)) {
+      let wordEnd = charIndex + 1;
+      while (wordEnd < textLength && isSqlWordChar(sqlText.charAt(wordEnd))) {
+        wordEnd += 1;
+      }
+      tokenList.push({ kind: "word", text: sqlText.slice(charIndex, wordEnd) });
+      charIndex = wordEnd;
+      continue;
+    }
+    tokenList.push({ kind: "punct", text: currentChar });
+    charIndex += 1;
+  }
+  return tokenList;
+}
+
+/**
+ * 次の語句が句の予約語なら、その名前と使う個数を返す。
+ *
+ * 受け取る: tokenList、tokenIndex
+ * 返す: { clauseName, consumeCount } または null
+ */
+function readFormatClauseAt(tokenList, tokenIndex) {
+  const firstToken = tokenList[tokenIndex];
+  if (!firstToken || firstToken.kind !== "word") {
+    return null;
+  }
+  let nextWord = "";
+  let lookIndex = tokenIndex + 1;
+  while (lookIndex < tokenList.length) {
+    const lookToken = tokenList[lookIndex];
+    if (lookToken.kind === "space") {
+      lookIndex += 1;
+      continue;
+    }
+    if (lookToken.kind === "word") {
+      nextWord = lookToken.text.toUpperCase();
+    }
+    break;
+  }
+  const twoName = firstToken.text.toUpperCase() + " " + nextWord;
+  if (FORMAT_TWO_WORD_CLAUSE_LIST.indexOf(twoName) >= 0) {
+    return { clauseName: firstToken.text + " " + nextWord, consumeCount: lookIndex - tokenIndex + 1 };
+  }
+  if (FORMAT_ONE_WORD_CLAUSE_SET.has(firstToken.text.toUpperCase())) {
+    return { clauseName: firstToken.text, consumeCount: 1 };
+  }
+  return null;
+}
+
+/**
+ * 予約語の前で改行し、句の中をスペース 2 個で字下げした SQL を返す。
+ *
+ * 受け取る: sqlText
+ * 返す: 整形した文字列
+ */
+function formatSqlText(sqlText) {
+  const tokenList = tokenizeSqlForFormat(sqlText.trim());
+  let outText = "";
+  let tokenIndex = 0;
+  let isFirstClause = true;
+  let afterClauseKeyword = false;
+  while (tokenIndex < tokenList.length) {
+    const clauseInfo = readFormatClauseAt(tokenList, tokenIndex);
+    // 句の予約語は行頭へ出し、続きは字下げする
+    if (clauseInfo) {
+      if (!isFirstClause) {
+        outText += "\n";
+      }
+      const andOrName = tokenList[tokenIndex].text.toUpperCase();
+      if (andOrName === "AND" || andOrName === "OR") {
+        outText += INDENT_SPACE_TEXT;
+      }
+      let consumed = 0;
+      while (consumed < clauseInfo.consumeCount && tokenIndex < tokenList.length) {
+        const pieceToken = tokenList[tokenIndex];
+        if (pieceToken.kind !== "space") {
+          if (consumed > 0 && pieceToken.kind === "word") {
+            outText += " ";
+          }
+          outText += pieceToken.text;
+        }
+        tokenIndex += 1;
+        consumed += 1;
+      }
+      outText += "\n" + INDENT_SPACE_TEXT;
+      isFirstClause = false;
+      afterClauseKeyword = true;
+      continue;
+    }
+    const tokenItem = tokenList[tokenIndex];
+    // 元の空白は捨て、句の中はスペース 1 個でつなぐ
+    if (tokenItem.kind === "space") {
+      tokenIndex += 1;
+      continue;
+    }
+    if (tokenItem.kind === "comment") {
+      if (outText && !outText.endsWith("\n")) {
+        outText += " ";
+      }
+      outText += tokenItem.text;
+      tokenIndex += 1;
+      afterClauseKeyword = false;
+      continue;
+    }
+    if (
+      tokenItem.kind === "word" &&
+      (tokenItem.text.toUpperCase() === "AND" || tokenItem.text.toUpperCase() === "OR")
+    ) {
+      outText += "\n" + INDENT_SPACE_TEXT + tokenItem.text + " ";
+      tokenIndex += 1;
+      afterClauseKeyword = true;
+      continue;
+    }
+    // 比較記号とカンマの前後に空白を入れて読みやすくする
+    if (tokenItem.kind === "punct" && (tokenItem.text === "=" || tokenItem.text === "<" || tokenItem.text === ">" || tokenItem.text === ",")) {
+      if (tokenItem.text === ",") {
+        outText += ", ";
+      } else {
+        if (outText && !outText.endsWith(" ") && !outText.endsWith("\n")) {
+          outText += " ";
+        }
+        outText += tokenItem.text + " ";
+      }
+      afterClauseKeyword = false;
+      tokenIndex += 1;
+      continue;
+    }
+    if (!afterClauseKeyword && outText && !outText.endsWith(" ") && !outText.endsWith("\n")) {
+      if (tokenItem.kind !== "punct" || tokenItem.text === "(") {
+        outText += " ";
+      }
+    }
+    outText += tokenItem.text;
+    afterClauseKeyword = false;
+    tokenIndex += 1;
+  }
+  return outText.replace(/[ \t]+\n/g, "\n").trim() + (sqlText.endsWith("\n") ? "\n" : "");
+}
+
+/**
+ * エディタの SQL を整形する。失敗しても入力は消さない。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+function formatEditorSql() {
+  const inputElement = sqlInputElement();
+  const originalText = inputElement.value;
+  try {
+    const formattedText = formatSqlText(originalText);
+    inputElement.value = formattedText;
+    syncLineNumbers();
+    scheduleDraftSave();
+  } catch (formatError) {
+    inputElement.value = originalText;
+    syncLineNumbers();
+  }
+}
+
+/**
  * 画面のボタン・入力にイベントを付ける。
  *
  * 受け取る: なし
@@ -1869,11 +2799,26 @@ function bindUiEvents() {
   getElement("resetSql").addEventListener("click", () => {
     sqlInputElement().value = "";
     lastRunSnapshot = null;
+    clearDraftForCurrent();
     syncLineNumbers();
     hideSuggest();
     renderResultEmpty();
     switchOuterTab("run");
     sqlInputElement().focus();
+  });
+  getElement("formatSqlBtn").addEventListener("click", () => {
+    formatEditorSql();
+    sqlInputElement().focus();
+  });
+  renderSqlHistoryOptions();
+  getElement("sqlHistorySelect").addEventListener("change", function onHistoryChange() {
+    const historyIndex = Number(this.value);
+    // プレースホルダ（空）を選んだときは何もしない
+    if (this.value === "" || Number.isNaN(historyIndex)) {
+      return;
+    }
+    restoreSqlFromHistory(historyIndex);
+    this.value = "";
   });
   getElement("aiOutput").addEventListener("click", function onAiOutput() {
     copyAiPrompt(this);
@@ -1882,6 +2827,7 @@ function bindUiEvents() {
   inputElement.addEventListener("input", () => {
     syncLineNumbers();
     updateSuggest();
+    scheduleDraftSave();
   });
   inputElement.addEventListener("scroll", () => {
     lineNumsElement().scrollTop = inputElement.scrollTop;
@@ -1895,6 +2841,18 @@ function bindUiEvents() {
     }
   });
   inputElement.addEventListener("keydown", (keyEvent) => {
+    // Ctrl+Enter / Command+Enter は予測変換中でも実行する
+    if ((keyEvent.ctrlKey || keyEvent.metaKey) && keyEvent.key === "Enter") {
+      keyEvent.preventDefault();
+      runUserSql();
+      return;
+    }
+    // Ctrl+/ は選んだ行のコメントを付け外しする
+    if ((keyEvent.ctrlKey || keyEvent.metaKey) && keyEvent.key === "/") {
+      keyEvent.preventDefault();
+      toggleLineComment(inputElement);
+      return;
+    }
     if (isSuggestVisible()) {
       if (keyEvent.key === "ArrowDown") {
         keyEvent.preventDefault();
@@ -1922,25 +2880,24 @@ function bindUiEvents() {
     }
     if (keyEvent.key === "Tab") {
       keyEvent.preventDefault();
-      const startPos = inputElement.selectionStart;
-      const endPos = inputElement.selectionEnd;
-      inputElement.value =
-        inputElement.value.slice(0, startPos) + "  " + inputElement.value.slice(endPos);
-      inputElement.setSelectionRange(startPos + 2, startPos + 2);
-      syncLineNumbers();
+      indentSelectedLines(inputElement, keyEvent.shiftKey);
     }
   });
   inputElement.addEventListener("click", () => {
     updateSuggest();
+    updateHighlight();
   });
   inputElement.addEventListener("keyup", (keyEvent) => {
     if (
       keyEvent.key === "ArrowLeft" ||
       keyEvent.key === "ArrowRight" ||
       keyEvent.key === "Home" ||
-      keyEvent.key === "End"
+      keyEvent.key === "End" ||
+      keyEvent.key === "ArrowUp" ||
+      keyEvent.key === "ArrowDown"
     ) {
       updateSuggest();
+      updateHighlight();
     }
   });
   document.addEventListener("mousedown", (mouseEvent) => {

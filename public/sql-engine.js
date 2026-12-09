@@ -6,6 +6,7 @@
  * - 問題 JSON の CREATE / INSERT 適用
  * - 利用者 SQL の実行と、模範解答との結果比較
  * - SQL実験室用の playground スキーマ（作った表は次の実行でも残る）
+ * - 実験室の列名とデータ型の対応（information_schema）
  *
  * 処理の流れ:
  * 1. PGlite を 1 回だけ起動する
@@ -173,6 +174,33 @@ export async function readPlaygroundTablePreview(tableName) {
   const quotedName = quoteSafeTableName(tableName);
   const queryResult = await database.query("SELECT * FROM " + quotedName + " LIMIT 50");
   return flattenQueryResult(queryResult);
+}
+
+/**
+ * 実験室の 1 表について、列名とデータ型の対応を取る。
+ *
+ * 受け取る: tableName
+ * 返す: { 列名: 型名 } のオブジェクト（型名は integer / text など）
+ * 処理の流れ:
+ * 1. playground スキーマを用意する
+ * 2. information_schema.columns から列名と data_type を読む
+ * 3. 列名をキーにした対応表を返す
+ */
+export async function readPlaygroundColumnTypeMap(tableName) {
+  const database = await ensurePlaygroundSchema();
+  const queryResult = await database.query(
+    "SELECT column_name, data_type FROM information_schema.columns " +
+      "WHERE table_schema = $1 AND table_name = $2 " +
+      "ORDER BY ordinal_position",
+    [PLAYGROUND_SCHEMA_NAME, tableName]
+  );
+  const columnTypeMap = {};
+  const rowObjectList = queryResult.rows || [];
+  // 各列について、画面表示用の型名を対応表へ入れる
+  rowObjectList.forEach((rowObject) => {
+    columnTypeMap[rowObject.column_name] = rowObject.data_type;
+  });
+  return columnTypeMap;
 }
 
 /**

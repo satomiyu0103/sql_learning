@@ -198,12 +198,16 @@
 <span id="suggestState">ON</span>
 </label>
 <button type="button" class="btn-sub" id="resetSql">リセット</button>
+<button type="button" class="btn-sub" id="formatSqlBtn">整形</button>
 <label class="switch-wrap">キーワード表示
 <span class="switch">
 <input type="checkbox" id="kwToggle" checked />
 </span>
 <span id="kwState">ON</span>
 </label>
+<select id="sqlHistorySelect" aria-label="実行したSQLの履歴">
+<option value="">履歴</option>
+</select>
 <button type="button" class="btn-run" id="runBtn">実行</button>
 </div>
 <div class="editor-wrap">
