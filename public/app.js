@@ -687,7 +687,10 @@ function syncLineNumbers() {
  * Date を曜日やタイムゾーン名なしの文字列にする。
  *
  * 受け取る: dateValue
- * 返す: YYYY-MM-DD または YYYY-MM-DD HH:MM:SS
+ * 返す: YYYY-MM-DD または YYYY-MM-DD HH:MM:SS（SQL に書いた壁時計）
+ * 処理の流れ:
+ * 1. UTC 0 時ちょうどなら DATE（`new Date("2018-04-05")` は UTC 0 時）なので UTC の日付だけ出す
+ * 2. 時刻がある TIMESTAMP は PGlite がローカル時刻の Date にしているので、ローカルの日付と時刻を出す
  */
 function formatDateCellText(dateValue) {
   const utcTimeIsZero =
@@ -695,13 +698,14 @@ function formatDateCellText(dateValue) {
     dateValue.getUTCMinutes() === 0 &&
     dateValue.getUTCSeconds() === 0 &&
     dateValue.getUTCMilliseconds() === 0;
-  // DATE 型は UTC 0 時で返ることが多いので、そのときは日付だけ出す
+  // DATE は ISO 日付だけなので UTC 0 時になる。ここをローカルにすると JST では 09:00 が付く
   if (utcTimeIsZero) {
     const yearText = String(dateValue.getUTCFullYear());
     const monthText = String(dateValue.getUTCMonth() + 1).padStart(2, "0");
     const dayText = String(dateValue.getUTCDate()).padStart(2, "0");
     return yearText + "-" + monthText + "-" + dayText;
   }
+  // TIMESTAMP は `new Date("2018-04-05 15:30:00")` がローカル時刻。UTC にすると時差分ずれる
   const yearText = String(dateValue.getFullYear());
   const monthText = String(dateValue.getMonth() + 1).padStart(2, "0");
   const dayText = String(dateValue.getDate()).padStart(2, "0");
