@@ -93,6 +93,8 @@ const PLAYGROUND_KEYWORD_GROUP_LIST = [
       "THEN",
       "ELSE",
       "END",
+      "REFERENCES",
+      "CHECK",
     ],
   },
   {
@@ -183,6 +185,7 @@ const HIGHLIGHT_KEYWORD_SET = new Set([
   "THEN",
   "ELSE",
   "END",
+  "CHECK",
   "COUNT",
   "SUM",
   "AVG",
@@ -193,6 +196,7 @@ const HIGHLIGHT_KEYWORD_SET = new Set([
   "EXISTS",
   "WITH",
   "RETURNING",
+  "REFERENCES",
   "VIEW",
   "INDEX",
 ]);
