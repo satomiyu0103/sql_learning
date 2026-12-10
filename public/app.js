@@ -7,6 +7,7 @@
  * - problems.json の読み込みと進捗（localStorage）
  * - PGlite エンジンへの実行依頼と正解判定の表示
  * - エディタの色分け・括弧・整形・履歴・下書き保存・行頭空白の中点・引用符囲み
+ * - 実験室の AI 用出力（表の列・型・制約・先頭行）
  *
  * 処理の流れ:
  * 1. 問題 JSON を読み、エンジンを起動する
@@ -25,6 +26,7 @@ import {
   readPlaygroundTablePreview,
   readPlaygroundColumnTypeMap,
   readPlaygroundIndexColumnMap,
+  readPlaygroundAiCatalog,
   formatWrittenSqlTypeForDisplay,
   resetPlaygroundSchema,
 } from "./sql-engine.js";
@@ -1858,16 +1860,128 @@ function copyExcel(buttonElement) {
 }
 
 /**
- * AI に貼る用の文を組み立ててコピーする。
+ * カタログのセル値を、コピー文用の短い文字列にする。
+ *
+ * 受け取る: cellValue
+ * 返す: NULL / 日付文字列 / その他の文字
+ */
+function formatCatalogCellText(cellValue) {
+  // 空の値は SQL と同じく NULL と書く
+  if (cellValue === null || cellValue === undefined) {
+    return "NULL";
+  }
+  // Date は画面と同じ YYYY-MM-DD の形にする
+  if (cellValue instanceof Date && !Number.isNaN(cellValue.getTime())) {
+    return formatDateCellText(cellValue);
+  }
+  return String(cellValue);
+}
+
+/**
+ * 列の PRIMARY KEY / UNIQUE / index / NOT NULL をコピー用の語にする。
+ *
+ * 受け取る: columnDetail
+ * 返す: 先頭スペース付きの制約語。無いときは空文字
+ */
+function formatPlaygroundColumnConstraintText(columnDetail) {
+  const constraintWordList = [];
+  // 主キーが一番大事なので、UNIQUE や index より先に出す
+  if (columnDetail.isPrimaryKey) {
+    constraintWordList.push("PRIMARY KEY");
+  } else if (columnDetail.isUnique) {
+    // 主キーではないが一意な列
+    constraintWordList.push("UNIQUE");
+  } else if (columnDetail.isIndexed) {
+    // 一意ではない索引が付いている列
+    constraintWordList.push("index");
+  }
+  // NULL を入れられない列は NOT NULL と書く
+  if (!columnDetail.isNullable) {
+    constraintWordList.push("NOT NULL");
+  }
+  // 制約が無い列は、型名だけで終わる
+  if (!constraintWordList.length) {
+    return "";
+  }
+  return "  " + constraintWordList.join("  ");
+}
+
+/**
+ * 実験室の表カタログを、AI 用コピー文の行に足す。
+ *
+ * 受け取る: partList、catalogItemList
+ * 返す: なし（partList を書き換える）
+ */
+function appendPlaygroundCatalogLines(partList, catalogItemList) {
+  partList.push("テーブル情報:");
+  // 各表・VIEW について、列と先頭行を足す
+  catalogItemList.forEach((catalogItem) => {
+    let headingText = catalogItem.objectName;
+    // VIEW は名前の後ろに (VIEW) を付けて表と区別する
+    if (catalogItem.objectKind === "view") {
+      headingText += " (VIEW)";
+    }
+    partList.push(headingText);
+    // この表だけ列が読めなかったときは、名前だけ残す
+    if (catalogItem.lookupFailed) {
+      partList.push("（列情報を読めませんでした）");
+      partList.push("");
+      return;
+    }
+    catalogItem.columnDetailList.forEach((columnDetail) => {
+      const typeText = columnDetail.typeName || "";
+      const constraintText = formatPlaygroundColumnConstraintText(columnDetail);
+      partList.push(
+        "- " + columnDetail.columnName + (typeText ? " " + typeText : "") + constraintText
+      );
+    });
+    const sampleRowList = catalogItem.sampleRowValueList || [];
+    // 行が無いときは、空だと分かる一文にする
+    if (!sampleRowList.length) {
+      partList.push("先頭3行: （行がありません）");
+    } else {
+      // 先頭最大 3 行を表形式で出す
+      partList.push("先頭3行:");
+      partList.push((catalogItem.columnNameList || []).join(" | "));
+      sampleRowList.forEach((rowValues) => {
+        partList.push(rowValues.map(formatCatalogCellText).join(" | "));
+      });
+      partList.push("（全" + catalogItem.totalRowCount + "行中 " + sampleRowList.length + "行）");
+    }
+    partList.push("");
+  });
+}
+
+/**
+ * 実験室の AI 用文を組み立ててコピーする。
  *
  * 受け取る: buttonElement
- * 返す: なし
+ * 返す: なし（async）
+ * 処理の流れ:
+ * 1. ボタンを「コピー中…」にして二重押しを防ぐ
+ * 2. カタログを読む。失敗したら表名一覧だけにする
+ * 3. SQL とエラーを足してクリップボードへ書く
  */
-function copyAiPrompt(buttonElement) {
+async function copyPlaygroundAiPrompt(buttonElement) {
+  const originalLabel = buttonElement.getAttribute("data-orig") || buttonElement.textContent;
+  buttonElement.setAttribute("data-orig", originalLabel);
+  buttonElement.disabled = true;
+  buttonElement.textContent = "コピー中…";
   const partList = [];
-  if (isPlaygroundMode) {
-    partList.push("ブラウザの PostgreSQL（PGlite）で SQL を自由に書いています。ヒントをください。");
-    partList.push("");
+  partList.push("ブラウザの PostgreSQL（PGlite）で SQL を自由に書いています。ヒントをください。");
+  partList.push("");
+  try {
+    const catalogItemList = await readPlaygroundAiCatalog();
+    // 表も VIEW も無いときは、名前一覧の空メッセージにする
+    if (!catalogItemList.length) {
+      partList.push("いまある表: （まだありません）");
+      partList.push("");
+    } else {
+      // 表があるときは、列と先頭行をコピー文へ足す
+      appendPlaygroundCatalogLines(partList, catalogItemList);
+    }
+  } catch (catalogError) {
+    // カタログ全体が取れなくても、画面が覚えている表名だけは載せる
     const objectLabelList = playgroundObjectList.map((objectItem) => {
       // VIEW は名前の後ろに (VIEW) を付けて表と区別する
       if (objectItem.objectKind === "view") {
@@ -1877,13 +1991,29 @@ function copyAiPrompt(buttonElement) {
     });
     partList.push("いまある表: " + (objectLabelList.join(", ") || "（まだありません）"));
     partList.push("");
-    partList.push(sqlInputElement().value.trim() || "（まだ書いていません）");
-    if (lastRunSnapshot && lastRunSnapshot.kind === "error") {
-      partList.push("エラー：" + lastRunSnapshot.message);
-    }
-    copyWithFeedback(buttonElement, partList.join("\n"), "コピーしました");
+  }
+  partList.push(sqlInputElement().value.trim() || "（まだ書いていません）");
+  // 直前の実行がエラーなら、その文も載せる
+  if (lastRunSnapshot && lastRunSnapshot.kind === "error") {
+    partList.push("エラー：" + lastRunSnapshot.message);
+  }
+  buttonElement.disabled = false;
+  copyWithFeedback(buttonElement, partList.join("\n"), "コピーしました");
+}
+
+/**
+ * AI に貼る用の文を組み立ててコピーする。
+ *
+ * 受け取る: buttonElement
+ * 返す: なし（async。実験室はカタログ取得を待つ）
+ */
+async function copyAiPrompt(buttonElement) {
+  // 実験室は表の列と先頭行を足すので、カタログ読みを待つ
+  if (isPlaygroundMode) {
+    await copyPlaygroundAiPrompt(buttonElement);
     return;
   }
+  const partList = [];
   const problemItem = currentProblem();
   partList.push("SQLの問題でつまずいています。ヒントをください（答えそのものではなく、考え方のヒントをお願いします）。");
   partList.push("");

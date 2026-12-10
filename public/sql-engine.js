@@ -8,6 +8,7 @@
  * - SQL実験室用の playground スキーマ（作った表は次の実行でも残る）
  * - 実験室の列名とデータ型の対応（information_schema）
  * - 実験室の表・VIEW 一覧と、索引が付いている列の対応
+ * - 実験室の AI 用カタログ（列・型・制約・先頭数行）
  *
  * 処理の流れ:
  * 1. PGlite を 1 回だけ起動する
@@ -387,6 +388,185 @@ export async function readPlaygroundIndexColumnMap(tableName) {
     return {};
   }
   return indexColumnMap;
+}
+
+const PLAYGROUND_AI_SAMPLE_ROW_LIMIT = 3;
+
+/**
+ * PostgreSQL / PGlite の真偽値を、JS の true / false にする。
+ *
+ * 受け取る: flagValue（true / 't' / 'YES' など）
+ * 返す: true / false
+ */
+function sqlCatalogFlagIsTrue(flagValue) {
+  return flagValue === true || flagValue === "t" || flagValue === "true" || flagValue === "YES";
+}
+
+/**
+ * 実験室の 1 表について、列名・型・NULL 可否を取る。
+ *
+ * 受け取る: tableName
+ * 返す: { columnName, typeName, isNullable } の配列
+ */
+async function readPlaygroundColumnDetailList(tableName) {
+  const database = await ensurePlaygroundSchema();
+  const queryResult = await database.query(
+    "SELECT column_name, data_type, character_maximum_length, numeric_precision, numeric_scale, is_nullable " +
+      "FROM information_schema.columns " +
+      "WHERE table_schema = $1 AND table_name = $2 " +
+      "ORDER BY ordinal_position",
+    [PLAYGROUND_SCHEMA_NAME, tableName]
+  );
+  const columnDetailList = [];
+  const rowObjectList = queryResult.rows || [];
+  // 各列を、コピー文で使う型名と NULL 可否にして返す
+  rowObjectList.forEach((rowObject) => {
+    columnDetailList.push({
+      columnName: rowObject.column_name,
+      typeName: formatSqlTypeNameForDisplay(
+        rowObject.data_type,
+        rowObject.character_maximum_length,
+        rowObject.numeric_precision,
+        rowObject.numeric_scale
+      ),
+      isNullable: String(rowObject.is_nullable || "").toUpperCase() !== "NO",
+    });
+  });
+  return columnDetailList;
+}
+
+/**
+ * 実験室の 1 表について、列ごとの PRIMARY KEY / UNIQUE / 索引を取る。
+ *
+ * 受け取る: tableName
+ * 返す: { 列名: { isPrimaryKey, isUnique, isIndexed } }
+ */
+async function readPlaygroundIndexFlagMap(tableName) {
+  const database = await ensurePlaygroundSchema();
+  const indexFlagMap = {};
+  try {
+    const queryResult = await database.query(
+      "SELECT a.attname AS column_name, indexRow.indisprimary, indexRow.indisunique " +
+        "FROM pg_index indexRow " +
+        "JOIN pg_class tableClass ON tableClass.oid = indexRow.indrelid " +
+        "JOIN pg_namespace schemaNs ON schemaNs.oid = tableClass.relnamespace " +
+        "JOIN pg_attribute a ON a.attrelid = tableClass.oid AND a.attnum = ANY(indexRow.indkey) " +
+        "WHERE schemaNs.nspname = $1 AND tableClass.relname = $2 AND a.attnum > 0",
+      [PLAYGROUND_SCHEMA_NAME, tableName]
+    );
+    const rowObjectList = queryResult.rows || [];
+    // 同じ列が複数の索引に入っているときは、PRIMARY KEY と UNIQUE を優先して覚える
+    rowObjectList.forEach((rowObject) => {
+      const columnName = rowObject.column_name;
+      // 初めて見る列なら、まず索引ありとして箱を作る
+      if (!indexFlagMap[columnName]) {
+        indexFlagMap[columnName] = { isPrimaryKey: false, isUnique: false, isIndexed: true };
+      }
+      // PRIMARY KEY の索引なら、その列を主キーとして覚える
+      if (sqlCatalogFlagIsTrue(rowObject.indisprimary)) {
+        indexFlagMap[columnName].isPrimaryKey = true;
+      }
+      // UNIQUE の索引なら、その列を一意として覚える
+      if (sqlCatalogFlagIsTrue(rowObject.indisunique)) {
+        indexFlagMap[columnName].isUnique = true;
+      }
+      indexFlagMap[columnName].isIndexed = true;
+    });
+  } catch (indexLookupError) {
+    // 索引の照会に失敗したら、制約なしとして空の対応表を返す
+    return {};
+  }
+  return indexFlagMap;
+}
+
+/**
+ * 実験室の 1 表の行数を取る。
+ *
+ * 受け取る: tableName
+ * 返す: 行数
+ */
+async function countPlaygroundTableRows(tableName) {
+  const database = await ensurePlaygroundSchema();
+  const quotedName = quoteSafeTableName(tableName);
+  const queryResult = await database.query("SELECT COUNT(*) AS row_count FROM " + quotedName);
+  const firstRow = (queryResult.rows || [])[0] || {};
+  return Number(firstRow.row_count || 0);
+}
+
+/**
+ * 実験室の 1 表から、先頭の数行を取る。
+ *
+ * 受け取る: tableName、sampleRowLimit
+ * 返す: flatten した実行結果
+ */
+async function readPlaygroundTableSample(tableName, sampleRowLimit) {
+  const database = await ensurePlaygroundSchema();
+  const quotedName = quoteSafeTableName(tableName);
+  const safeLimit = Number(sampleRowLimit) > 0 ? Number(sampleRowLimit) : PLAYGROUND_AI_SAMPLE_ROW_LIMIT;
+  const queryResult = await database.query("SELECT * FROM " + quotedName + " LIMIT " + safeLimit);
+  return flattenQueryResult(queryResult);
+}
+
+/**
+ * 実験室にある表・VIEW の、AI 貼り付け用カタログを取る。
+ *
+ * 受け取る: なし
+ * 返す: 表ごとの { objectName, objectKind, columnDetailList, columnNameList, sampleRowValueList, totalRowCount, lookupFailed }
+ * 処理の流れ:
+ * 1. 表・VIEW の一覧を取る
+ * 2. 各対象について列・制約・先頭 3 行・全行数を読む
+ * 3. 1 表が失敗しても、名前だけ残して次へ進む
+ */
+export async function readPlaygroundAiCatalog() {
+  const objectList = await listPlaygroundObjectList();
+  const catalogItemList = [];
+  // 各表・VIEW について、コピー用の列とサンプル行を集める
+  for (let objectIndex = 0; objectIndex < objectList.length; objectIndex += 1) {
+    const objectItem = objectList[objectIndex];
+    try {
+      const columnDetailList = await readPlaygroundColumnDetailList(objectItem.objectName);
+      const indexFlagMap = await readPlaygroundIndexFlagMap(objectItem.objectName);
+      const samplePreview = await readPlaygroundTableSample(
+        objectItem.objectName,
+        PLAYGROUND_AI_SAMPLE_ROW_LIMIT
+      );
+      const totalRowCount = await countPlaygroundTableRows(objectItem.objectName);
+      const mergedColumnList = columnDetailList.map((columnDetail) => {
+        const indexFlag = indexFlagMap[columnDetail.columnName] ||
+          indexFlagMap[String(columnDetail.columnName).toLowerCase()] ||
+          {};
+        return {
+          columnName: columnDetail.columnName,
+          typeName: columnDetail.typeName,
+          isNullable: columnDetail.isNullable,
+          isPrimaryKey: !!indexFlag.isPrimaryKey,
+          isUnique: !!indexFlag.isUnique,
+          isIndexed: !!indexFlag.isIndexed,
+        };
+      });
+      catalogItemList.push({
+        objectName: objectItem.objectName,
+        objectKind: objectItem.objectKind,
+        columnDetailList: mergedColumnList,
+        columnNameList: samplePreview.columnNameList,
+        sampleRowValueList: samplePreview.rowValueList,
+        totalRowCount,
+        lookupFailed: false,
+      });
+    } catch (tableCatalogError) {
+      // この表だけ読めなくても、名前は残してコピーできるようにする
+      catalogItemList.push({
+        objectName: objectItem.objectName,
+        objectKind: objectItem.objectKind,
+        columnDetailList: [],
+        columnNameList: [],
+        sampleRowValueList: [],
+        totalRowCount: 0,
+        lookupFailed: true,
+      });
+    }
+  }
+  return catalogItemList;
 }
 
 /**
