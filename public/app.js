@@ -242,6 +242,7 @@ const HIGHLIGHT_TYPE_SET = new Set([
   "SERIAL",
 ]);
 const TYPE_WITH_LENGTH_SET = new Set(["CHAR", "VARCHAR", "NUMERIC", "DECIMAL"]);
+const BRACKET_DEPTH_CYCLE = 4;
 const FORMAT_TWO_WORD_CLAUSE_LIST = [
   "GROUP BY",
   "ORDER BY",
@@ -514,6 +515,45 @@ function collectVisibleBracketList(sqlText) {
 }
 
 /**
+ * 見える括弧ごとに、入れ子の深さを付ける。
+ *
+ * 受け取る: sqlText
+ * 返す: 文字位置 → 深さ（0〜3 を繰り返す）の Map
+ *
+ * 処理の流れ:
+ * 1. 文字列・コメントの外の括弧を集める
+ * 2. ( ) と [ ] は別々に深さを数える
+ * 3. 開きは今の深さ、閉じは 1 段戻した深さを付ける
+ */
+function buildBracketDepthByIndexMap(sqlText) {
+  const bracketList = collectVisibleBracketList(sqlText);
+  const depthByCharIndex = new Map();
+  let roundNestLevel = 0;
+  let squareNestLevel = 0;
+  // 各括弧について、同じ種類の入れ子の深さを覚える
+  bracketList.forEach((bracketItem) => {
+    // 丸括弧の開きは、今の深さを付けてから一段深くする
+    if (bracketItem.mark === "(") {
+      depthByCharIndex.set(bracketItem.charIndex, roundNestLevel % BRACKET_DEPTH_CYCLE);
+      roundNestLevel += 1;
+    } else if (bracketItem.mark === ")") {
+      // 丸括弧の閉じは、一段戻した深さ（対の開きと同じ色）を付ける
+      roundNestLevel = Math.max(0, roundNestLevel - 1);
+      depthByCharIndex.set(bracketItem.charIndex, roundNestLevel % BRACKET_DEPTH_CYCLE);
+    } else if (bracketItem.mark === "[") {
+      // 角括弧の開きも、丸括弧とは別の深さで色を付ける
+      depthByCharIndex.set(bracketItem.charIndex, squareNestLevel % BRACKET_DEPTH_CYCLE);
+      squareNestLevel += 1;
+    } else if (bracketItem.mark === "]") {
+      // 角括弧の閉じは、対の開きと同じ色にする
+      squareNestLevel = Math.max(0, squareNestLevel - 1);
+      depthByCharIndex.set(bracketItem.charIndex, squareNestLevel % BRACKET_DEPTH_CYCLE);
+    }
+  });
+  return depthByCharIndex;
+}
+
+/**
  * カーソル位置の括弧と、対になる括弧の位置を返す。
  *
  * 受け取る: sqlText、cursorPos
@@ -593,10 +633,11 @@ function findBracketHighlightIndexes(sqlText, cursorPos) {
  * 返す: HTML 文字列
  * 処理の流れ:
  * 1. カーソル位置の対括弧を調べる
- * 2. 文字列・コメントを先に切り出す
- * 3. 残りの語句を予約語・型・AS のあとの別名に分ける
- * 4. 行頭のスペースに中点用の印を付ける
- * 5. 対括弧の印を足して HTML にする
+ * 2. 括弧の入れ子の深さを付ける
+ * 3. 文字列・コメントを先に切り出す
+ * 4. 残りの語句を予約語・型・AS のあとの別名に分ける
+ * 5. 行頭のスペースに中点用の印を付ける
+ * 6. 対括弧の印と深さの色を足して HTML にする
  */
 function buildHighlightHtml(sqlText, cursorPos) {
   const text = sqlText;
@@ -605,20 +646,31 @@ function buildHighlightHtml(sqlText, cursorPos) {
   const bracketMark = findBracketHighlightIndexes(text, safeCursorPos);
   const matchIndexSet = new Set(bracketMark.matchIndexList);
   const missIndexSet = new Set(bracketMark.missIndexList);
+  const bracketDepthByCharIndex = buildBracketDepthByIndexMap(text);
   let atLineStart = true;
 
   /**
-   * 1 文字を、括弧印付きで HTML にする。
+   * 1 文字を、括弧の深さ色と対括弧印付きで HTML にする。
    */
   function emitCharHtml(charIndex, rawPiece) {
     const escapedPiece = escapeHtml(rawPiece);
+    const classNameList = [];
+    const bracketDepth = bracketDepthByCharIndex.get(charIndex);
+    // 入れ子の深さがある括弧は、階層ごとの色クラスを付ける
+    if (typeof bracketDepth === "number") {
+      classNameList.push("sql-bracket-depth-" + bracketDepth);
+    }
+    // カーソル側の対括弧は背景を足す。閉じ忘れは赤にする
     if (matchIndexSet.has(charIndex) && rawPiece.length === 1) {
-      return '<span class="sql-bracket-match">' + escapedPiece + "</span>";
+      classNameList.push("sql-bracket-match");
+    } else if (missIndexSet.has(charIndex) && rawPiece.length === 1) {
+      classNameList.push("sql-bracket-miss");
     }
-    if (missIndexSet.has(charIndex) && rawPiece.length === 1) {
-      return '<span class="sql-bracket-miss">' + escapedPiece + "</span>";
+    // 印が無い文字はそのまま出す
+    if (!classNameList.length) {
+      return escapedPiece;
     }
-    return escapedPiece;
+    return '<span class="' + classNameList.join(" ") + '">' + escapedPiece + "</span>";
   }
 
   /**

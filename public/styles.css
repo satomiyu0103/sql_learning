@@ -273,8 +273,12 @@ color:#F2F0E9;pointer-events:none;z-index:0;
 #sqlHighlight .sql-keyword{color:#79C0FF}
 #sqlHighlight .sql-type{color:#FFA657}
 #sqlHighlight .sql-alias{color:#D2A8FF}
-#sqlHighlight .sql-bracket-match{background:rgba(255,255,255,.22);color:#fff;border-radius:2px}
+#sqlHighlight .sql-bracket-match{background:rgba(255,255,255,.22);border-radius:2px}
 #sqlHighlight .sql-bracket-miss{background:rgba(179,38,30,.55);color:#fff;border-radius:2px}
+#sqlHighlight .sql-bracket-depth-0{color:#FFD166}
+#sqlHighlight .sql-bracket-depth-1{color:#F778BA}
+#sqlHighlight .sql-bracket-depth-2{color:#56E0D6}
+#sqlHighlight .sql-bracket-depth-3{color:#B4E645}
 #sqlHighlight .sql-indent-dot{position:relative}
 #sqlHighlight .sql-indent-dot::before{
 content:"·";position:absolute;left:0;width:1ch;color:#8B90B4;pointer-events:none;
