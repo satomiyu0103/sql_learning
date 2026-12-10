@@ -6,7 +6,7 @@
  * - SQL実験室（問題なし。CREATE TABLE した表は次の実行でも残る）
  * - problems.json の読み込みと進捗（localStorage）
  * - PGlite エンジンへの実行依頼と正解判定の表示
- * - エディタの色分け・括弧・整形・履歴・下書き保存
+ * - エディタの色分け・括弧・整形・履歴・下書き保存・行頭空白の中点・引用符囲み
  *
  * 処理の流れ:
  * 1. 問題 JSON を読み、エンジンを起動する
@@ -53,6 +53,12 @@ const PLAYGROUND_KEYWORD_GROUP_LIST = [
       "NEXT",
       "ROWS",
       "ONLY",
+      "LIMIT",
+      "ASC",
+      "DESC",
+      "UNION",
+      "LEFT JOIN",
+      "INNER JOIN",
     ],
   },
   {
@@ -109,6 +115,20 @@ const PLAYGROUND_KEYWORD_GROUP_LIST = [
       "TIMESTAMP",
       "BOOLEAN",
       "PRIMARY KEY",
+    ],
+  },
+  {
+    groupId: "functionGroup",
+    groupLabel: "関数",
+    wordList: [
+      "COUNT",
+      "SUM",
+      "AVG",
+      "MIN",
+      "MAX",
+      "ROUND",
+      "CAST",
+      "COALESCE",
     ],
   },
 ];
@@ -199,6 +219,7 @@ const HIGHLIGHT_KEYWORD_SET = new Set([
   "REFERENCES",
   "VIEW",
   "INDEX",
+  "ROUND",
 ]);
 const HIGHLIGHT_TYPE_SET = new Set([
   "INTEGER",
@@ -220,6 +241,7 @@ const HIGHLIGHT_TYPE_SET = new Set([
   "DOUBLE",
   "SERIAL",
 ]);
+const TYPE_WITH_LENGTH_SET = new Set(["CHAR", "VARCHAR", "NUMERIC", "DECIMAL"]);
 const FORMAT_TWO_WORD_CLAUSE_LIST = [
   "GROUP BY",
   "ORDER BY",
@@ -573,7 +595,8 @@ function findBracketHighlightIndexes(sqlText, cursorPos) {
  * 1. カーソル位置の対括弧を調べる
  * 2. 文字列・コメントを先に切り出す
  * 3. 残りの語句を予約語・型・AS のあとの別名に分ける
- * 4. 対括弧の印を足して HTML にする
+ * 4. 行頭のスペースに中点用の印を付ける
+ * 5. 対括弧の印を足して HTML にする
  */
 function buildHighlightHtml(sqlText, cursorPos) {
   const text = sqlText;
@@ -582,6 +605,7 @@ function buildHighlightHtml(sqlText, cursorPos) {
   const bracketMark = findBracketHighlightIndexes(text, safeCursorPos);
   const matchIndexSet = new Set(bracketMark.matchIndexList);
   const missIndexSet = new Set(bracketMark.missIndexList);
+  let atLineStart = true;
 
   /**
    * 1 文字を、括弧印付きで HTML にする。
@@ -634,6 +658,7 @@ function buildHighlightHtml(sqlText, cursorPos) {
       outHtml += emitRangeHtml(charIndex, quoteEnd, "");
       charIndex = quoteEnd;
       expectAliasName = false;
+      atLineStart = false;
       continue;
     }
     // 二重引用符の識別子も文字列として出す
@@ -649,6 +674,7 @@ function buildHighlightHtml(sqlText, cursorPos) {
       outHtml += emitRangeHtml(charIndex, dquoteEnd, quoteClassName);
       charIndex = dquoteEnd;
       expectAliasName = false;
+      atLineStart = false;
       continue;
     }
     // 行コメントは緑にする
@@ -660,6 +686,7 @@ function buildHighlightHtml(sqlText, cursorPos) {
       outHtml += emitRangeHtml(charIndex, lineEnd, "sql-comment");
       charIndex = lineEnd;
       expectAliasName = false;
+      atLineStart = false;
       continue;
     }
     // ブロックコメントも緑にする
@@ -673,6 +700,7 @@ function buildHighlightHtml(sqlText, cursorPos) {
       outHtml += emitRangeHtml(charIndex, blockEnd, "sql-comment");
       charIndex = blockEnd;
       expectAliasName = false;
+      atLineStart = false;
       continue;
     }
     // 英数字の語句を予約語・型・別名に分ける
@@ -698,9 +726,22 @@ function buildHighlightHtml(sqlText, cursorPos) {
       }
       outHtml += emitRangeHtml(charIndex, wordEnd, wordClassName);
       charIndex = wordEnd;
+      atLineStart = false;
+      continue;
+    }
+    // 行頭のスペースは、入力値は空白のまま、見た目だけ中点にする
+    if (atLineStart && currentChar === " ") {
+      outHtml += '<span class="sql-indent-dot"> </span>';
+      charIndex += 1;
       continue;
     }
     outHtml += emitCharHtml(charIndex, currentChar);
+    // 改行のあとは次の行頭。タブや文字が来たら行頭扱いを終える
+    if (currentChar === "\n") {
+      atLineStart = true;
+    } else if (currentChar !== " ") {
+      atLineStart = false;
+    }
     // 空白以外が来たら、AS の直後待ちを取り消す（改行やスペースは待つ）
     if (!/\s/.test(currentChar)) {
       expectAliasName = false;
@@ -1160,6 +1201,43 @@ function renderKeywords() {
 }
 
 /**
+ * チップや予測変換で入れる文字列と、カーソルの置き場所を決める。
+ *
+ * 受け取る: word（入れる語）、afterText（カーソルより後ろ）、leadingSpaceNeeded（前に空白が要るか）
+ * 返す: insertText と cursorOffset（insertText 先頭からの文字数）
+ *
+ * 処理の流れ:
+ * 1. 長さを書く型なら () を足し、カーソルは括弧の中へ置く
+ * 2. 型名の後ろには空白を付けない
+ * 3. それ以外は、後ろが空白でも ) でも ; でもないとき空白を足す
+ */
+function buildKeywordInsertPlan(word, afterText, leadingSpaceNeeded) {
+  const wordUpper = word.toUpperCase();
+  const isTypeName = HIGHLIGHT_TYPE_SET.has(wordUpper);
+  const alreadyHasParens = /^\s*\(/.test(afterText);
+  let coreText = word;
+  let cursorOffset = word.length;
+  // 長さ指定がある型で、後ろにまだ ( が無いときは () を足す
+  if (TYPE_WITH_LENGTH_SET.has(wordUpper) && !alreadyHasParens) {
+    coreText = word + "()";
+    cursorOffset = word.length + 1;
+  }
+  let insertText = coreText;
+  // 直前が空白でなければ、語の前に空白を 1 個足す
+  if (leadingSpaceNeeded) {
+    insertText = " " + insertText;
+    cursorOffset += 1;
+  }
+  // 型以外は、続きが空白や閉じ括弧でなければ後ろに空白を足す
+  if (!isTypeName) {
+    if (!/^\s/.test(afterText) && !/^[),;]/.test(afterText)) {
+      insertText = insertText + " ";
+    }
+  }
+  return { insertText, cursorOffset };
+}
+
+/**
  * 記号をカーソル位置へそのまま入れる。
  *
  * 受け取る: insertText
@@ -1180,7 +1258,7 @@ function insertSymbol(insertText) {
 }
 
 /**
- * 単語をカーソル位置へ入れる。前後に空白を足す。
+ * 単語をカーソル位置へ入れる。型は後ろに空白を付けず、長さ付きなら () も足す。
  *
  * 受け取る: word
  * 返す: なし
@@ -1192,20 +1270,47 @@ function insertWordAtCursor(word) {
   const currentValue = inputElement.value;
   const beforeText = currentValue.slice(0, startPos);
   const afterText = currentValue.slice(endPos);
-  let addText = word;
-  if (beforeText && !/\s$/.test(beforeText)) {
-    addText = " " + addText;
-  }
-  if (!afterText || !/^\s/.test(afterText)) {
-    addText = addText + " ";
-  }
-  inputElement.value = beforeText + addText + afterText;
-  const nextPos = (beforeText + addText).length;
+  const leadingSpaceNeeded = Boolean(beforeText && !/\s$/.test(beforeText));
+  const insertPlan = buildKeywordInsertPlan(word, afterText, leadingSpaceNeeded);
+  inputElement.value = beforeText + insertPlan.insertText + afterText;
+  const nextPos = beforeText.length + insertPlan.cursorOffset;
   inputElement.focus();
   inputElement.setSelectionRange(nextPos, nextPos);
   syncLineNumbers();
   updateSuggest();
   scheduleDraftSave();
+}
+
+/**
+ * 選んだ範囲を引用符で囲む。選が無いときは何もしない。
+ *
+ * 受け取る: inputElement、quoteChar（' または "）
+ * 返す: 囲めたら true
+ *
+ * 処理の流れ:
+ * 1. 開始と終了が同じなら囲まない
+ * 2. 前後に同じ引用符を足す（中の文字は触らない）
+ * 3. カーソルを閉じ引用符の直後へ置く
+ */
+function wrapSelectionWithQuote(inputElement, quoteChar) {
+  const startPos = inputElement.selectionStart;
+  const endPos = inputElement.selectionEnd;
+  // 1 文字も選んでいないときは、普通の入力に任せる
+  if (startPos === endPos) {
+    return false;
+  }
+  const currentValue = inputElement.value;
+  const selectedText = currentValue.slice(startPos, endPos);
+  const wrappedText = quoteChar + selectedText + quoteChar;
+  inputElement.value = currentValue.slice(0, startPos) + wrappedText + currentValue.slice(endPos);
+  const nextPos = startPos + wrappedText.length;
+  inputElement.focus();
+  inputElement.setSelectionRange(nextPos, nextPos);
+  syncLineNumbers();
+  hideSuggest();
+  updateHighlight();
+  scheduleDraftSave();
+  return true;
 }
 
 /**
@@ -1337,10 +1442,15 @@ function positionSuggest() {
 }
 
 /**
- * 候補語で今の単語を置き換える。
+ * 候補語で今の単語を置き換える。型は後ろ空白なし、長さ付きなら () も足す。
  *
  * 受け取る: candidateWord
  * 返す: なし
+ *
+ * 処理の流れ:
+ * 1. カーソル直前の単語の開始位置を取る
+ * 2. 型・予約語の入れ方を決めて置き換える
+ * 3. カーソルを置き、予測変換を閉じる
  */
 function completeTypedWord(candidateWord) {
   const inputElement = sqlInputElement();
@@ -1349,16 +1459,9 @@ function completeTypedWord(candidateWord) {
   const replaceStart = cursorPos - typedWord.length;
   const currentValue = inputElement.value;
   const afterText = currentValue.slice(cursorPos);
-  const keywordBundle = getKeywordBundle();
-  let suffixText = "";
-  if (!/^\s/.test(afterText) && !/^[),;]/.test(afterText)) {
-    suffixText = " ";
-  } else if (keywordBundle.keyword_on.indexOf(candidateWord) >= 0 && afterText === "") {
-    suffixText = " ";
-  }
-  const addText = candidateWord + suffixText;
-  inputElement.value = currentValue.slice(0, replaceStart) + addText + afterText;
-  const nextPos = replaceStart + addText.length;
+  const insertPlan = buildKeywordInsertPlan(candidateWord, afterText, false);
+  inputElement.value = currentValue.slice(0, replaceStart) + insertPlan.insertText + afterText;
+  const nextPos = replaceStart + insertPlan.cursorOffset;
   inputElement.focus();
   inputElement.setSelectionRange(nextPos, nextPos);
   syncLineNumbers();
@@ -2019,7 +2122,7 @@ async function runPlaygroundUserSql(bodyElement, sqlText) {
   resultHtml += "</div>";
   if (userResult.columnNameList.length) {
     resultHtml +=
-      '<div class="table-scroll" style="max-height:220px">' +
+      '<div class="table-scroll">' +
       buildTableHtml(columnMetaList, userResult.rowValueList) +
       "</div>";
   } else {
@@ -2148,7 +2251,7 @@ async function runUserSql() {
   resultHtml += "</div>";
   if (userResult.columnNameList.length) {
     resultHtml +=
-      '<div class="table-scroll" style="max-height:220px">' +
+      '<div class="table-scroll">' +
       buildTableHtml(columnMetaList, userResult.rowValueList) +
       "</div>";
   } else {
@@ -3163,6 +3266,20 @@ function bindUiEvents() {
     }
   });
   inputElement.addEventListener("keydown", (keyEvent) => {
+    // 範囲を選んだ状態の ' や " は、選んだ文字をその引用符で囲む
+    if (
+      (keyEvent.key === "'" || keyEvent.key === '"') &&
+      !keyEvent.ctrlKey &&
+      !keyEvent.metaKey &&
+      !keyEvent.altKey
+    ) {
+      // 実際に範囲があるときだけ囲み、無いときは普通に ' や " を入力する
+      if (inputElement.selectionStart !== inputElement.selectionEnd) {
+        keyEvent.preventDefault();
+        wrapSelectionWithQuote(inputElement, keyEvent.key);
+        return;
+      }
+    }
     // Ctrl+Enter / Command+Enter は予測変換中でも実行する
     if ((keyEvent.ctrlKey || keyEvent.metaKey) && keyEvent.key === "Enter") {
       keyEvent.preventDefault();

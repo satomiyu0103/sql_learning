@@ -275,6 +275,10 @@ color:#F2F0E9;pointer-events:none;z-index:0;
 #sqlHighlight .sql-alias{color:#D2A8FF}
 #sqlHighlight .sql-bracket-match{background:rgba(255,255,255,.22);color:#fff;border-radius:2px}
 #sqlHighlight .sql-bracket-miss{background:rgba(179,38,30,.55);color:#fff;border-radius:2px}
+#sqlHighlight .sql-indent-dot{position:relative}
+#sqlHighlight .sql-indent-dot::before{
+content:"·";position:absolute;left:0;width:1ch;color:#8B90B4;pointer-events:none;
+}
 #sqlInput{
 flex:1 1 auto;background:transparent;color:transparent;caret-color:#F2F0E9;border:none;resize:none;
 font-family:var(--mono);font-size:14px;line-height:1.6;padding:12px 14px 12px 4px;
@@ -310,6 +314,21 @@ background:#2E376E;color:#fff;
 
 /* 実行結果（左タブ内） */
 .result-body{flex:1 1 auto;overflow:auto;padding:12px 14px;min-height:0}
+#outerPaneRun .result-body{
+display:flex;flex-direction:column;overflow:hidden;
+}
+#outerPaneRun .result-body:has(.error-box),
+#outerPaneRun .result-body:not(:has(.table-scroll)){
+overflow:auto;
+}
+#outerPaneRun .result-body .table-scroll{
+flex:1 1 auto;min-height:0;overflow:auto;
+}
+#outerPaneRun .verdict,
+#outerPaneRun .result-actions,
+#outerPaneRun .answer-box{
+flex:0 0 auto;
+}
 .result-empty{color:var(--ink-soft);font-size:14px;margin:6px 0}
 .verdict{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .badge-ok{background:var(--green);color:#fff;font-weight:700;font-size:15px;padding:5px 16px;border-radius:6px}
@@ -432,10 +451,12 @@ padding:12px 14px;margin-bottom:14px;display:flex;align-items:center;gap:10px;fl
 main{grid-template-columns:1fr}
 #leftPanel,#keywordPanel,#editorPanel{flex:none}
 .table-scroll{max-height:300px}
+#outerPaneRun .table-scroll{max-height:none;min-height:40vh}
 .kw-body{overflow:visible;max-height:none;flex-direction:column}
 .kw-group{flex:none}
 .editor-wrap{min-height:220px}
 .result-body{overflow:visible}
+#outerPaneRun .result-body{overflow:auto}
 .problem-main-row h1{font-size:17px}
 .bar-actions{flex-basis:100%;justify-content:flex-start}
 .site-bar{padding:4px 12px}
