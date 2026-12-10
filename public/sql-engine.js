@@ -188,6 +188,34 @@ export async function listPlaygroundTableNameList() {
 }
 
 /**
+ * 実験室にある表・VIEW の列名を全部取る（予測変換とチップ用）。
+ *
+ * 受け取る: なし
+ * 返す: { tableName, columnName } の配列
+ * 処理の流れ:
+ * 1. playground スキーマを用意する
+ * 2. information_schema.columns から表名と列名を読む
+ */
+export async function listPlaygroundTableColumnList() {
+  const database = await ensurePlaygroundSchema();
+  const queryResult = await database.query(
+    "SELECT table_name, column_name FROM information_schema.columns " +
+      "WHERE table_schema = $1 ORDER BY table_name, ordinal_position",
+    [PLAYGROUND_SCHEMA_NAME]
+  );
+  const tableColumnList = [];
+  const rowObjectList = queryResult.rows || [];
+  // 各列を、表名と列名の組にして返す
+  rowObjectList.forEach((rowObject) => {
+    tableColumnList.push({
+      tableName: rowObject.table_name,
+      columnName: rowObject.column_name,
+    });
+  });
+  return tableColumnList;
+}
+
+/**
  * 実験室の 1 表を最大 50 行読む。
  *
  * 受け取る: tableName

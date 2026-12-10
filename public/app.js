@@ -21,6 +21,7 @@ import {
   resultsMatch,
   runPlaygroundSqlText,
   listPlaygroundObjectList,
+  listPlaygroundTableColumnList,
   readPlaygroundTablePreview,
   readPlaygroundColumnTypeMap,
   readPlaygroundIndexColumnMap,
@@ -276,6 +277,7 @@ let currentProblemIndex = 0;
 let activeTableName = null;
 let isPlaygroundMode = false;
 let playgroundTableNameList = [];
+let playgroundTableColumnList = [];
 let playgroundObjectList = [];
 let activePlaygroundTableName = null;
 let engineIsReady = false;
@@ -392,26 +394,20 @@ function currentProblem() {
 }
 
 /**
- * 表名と列名の候補語を集める。
- *
- * 受け取る: problemItem
- * 返す: 文字列の配列
- */
-/**
- * 今の画面で使うキーワードと列名候補を返す。
+ * 今の画面で使うキーワードと列名・表名の候補を返す。
  *
  * 受け取る: なし
  * 返す: { keyword_on, keyword_off, operator_on, operator_off, columnWordList }
  */
 function getKeywordBundle() {
-  // 実験室は問題 JSON を使わず、DDL 用の固定語と作った表名を候補にする
+  // 実験室は固定の予約語と、作った表名・列名を候補にする
   if (isPlaygroundMode) {
     return {
       keyword_on: PLAYGROUND_KEYWORD_ON,
       keyword_off: [],
       operator_on: PLAYGROUND_OPERATOR_ON,
       operator_off: [],
-      columnWordList: playgroundTableNameList.slice(),
+      columnWordList: collectPlaygroundColumnWords(),
     };
   }
   const problemItem = currentProblem();
@@ -424,6 +420,40 @@ function getKeywordBundle() {
   };
 }
 
+/**
+ * 実験室の表名と列名を、チップと予測変換用の配列にする。
+ *
+ * 受け取る: なし
+ * 返す: 表名、列名、（表が複数なら）表名.列名 の配列
+ *
+ * 処理の流れ:
+ * 1. 表名を先に入れる
+ * 2. 列名を重複なく足す
+ * 3. 表が 2 つ以上あるときは 表名.列名 も足す
+ */
+function collectPlaygroundColumnWords() {
+  const wordList = playgroundTableNameList.slice();
+  // 各列について、列名と（必要なとき）表名付きの名前を足す
+  playgroundTableColumnList.forEach((tableColumn) => {
+    // 同じ列名が別の表にあっても、候補は 1 回だけ出す
+    if (wordList.indexOf(tableColumn.columnName) < 0) {
+      wordList.push(tableColumn.columnName);
+    }
+    const dottedName = tableColumn.tableName + "." + tableColumn.columnName;
+    // 表が複数あるときだけ 表.列 を足す（1 表なら列名だけで足りる）
+    if (playgroundTableNameList.length > 1 && wordList.indexOf(dottedName) < 0) {
+      wordList.push(dottedName);
+    }
+  });
+  return wordList;
+}
+
+/**
+ * 問題の表名と列名を、チップと予測変換用の配列にする。
+ *
+ * 受け取る: problemItem
+ * 返す: 表名、列名、（表が複数なら）表名.列名 の配列
+ */
 function collectColumnWords(problemItem) {
   const wordList = [];
   const tableNameList = Object.keys(problemItem.tables);
@@ -1933,12 +1963,6 @@ function bindAiHint() {
 }
 
 /**
- * 今の問題を演習画面に描く。
- *
- * 受け取る: なし
- * 返す: なし
- */
-/**
  * 実験室と問題演習で、バーやタブの出し分けをする。
  *
  * 受け取る: isOn（実験室なら true）
@@ -1978,11 +2002,20 @@ async function renderPlaygroundTables() {
   } catch (listError) {
     playgroundObjectList = [];
     playgroundTableNameList = [];
+    playgroundTableColumnList = [];
     tabBoxElement.innerHTML = "";
     scrollElement.innerHTML =
       '<p class="result-empty">' + escapeHtml(String(listError.message || listError)) + "</p>";
     footElement.textContent = "";
+    renderKeywords();
     return;
+  }
+  // 列一覧が取れなくても、表タブの描画は続ける
+  try {
+    playgroundTableColumnList = await listPlaygroundTableColumnList();
+  } catch (columnListError) {
+    // 列名が取れなくても、表タブは出せるように空配列にする
+    playgroundTableColumnList = [];
   }
   tabBoxElement.innerHTML = "";
   // 表も VIEW も無いときは作り方だけ案内する
@@ -2098,6 +2131,12 @@ function showPlayground() {
   sqlInputElement().focus();
 }
 
+/**
+ * 今の問題を演習画面に描く。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
 function renderProblem() {
   const problemItem = currentProblem();
   const badgeElement = getElement("levelBadge");
