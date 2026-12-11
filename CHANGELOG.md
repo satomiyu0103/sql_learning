@@ -6,6 +6,9 @@
 
 ### Added
 
+- 実験室の予約語: BEGIN / COMMIT / ROLLBACK と分離レベル、ALTER の ADD COLUMN / DROP COLUMN などをチップと色分けに足した
+- SQL実験室: BEGIN の失敗は自動で ROLLBACK し、確定後は「直前の表に戻す」で実行前に戻せる
+
 - SQL 演習画面: Drive 試作品の UI を移植し、実行エンジンを PGlite 0.6.3（ブラウザ内 PostgreSQL）へ差し替え
 - オリジナル 5 問: `problems.json`（本の公式データは含まない）
 - SQL実験室: 問題と無関係に CREATE TABLE でき、作った表は次の実行でも残る
@@ -42,6 +45,8 @@
 - 実験室の表名: CREATE で書いた大文字・小文字の表記をタブと予測変換に出す（Issue #23）
 
 ### Fixed
+
+- SQL実験室: `BEGIN` のあとエラーになると、テーブル情報も次の SQL も触れなくなる状態を、自動 ROLLBACK で解除する
 
 - 日付セル: `Date` を曜日つきの長い表記にせず `2018-04-05` の形で出す
 - SQLエディタ: 下書きを戻したあと、色分けを input 待ちにせず自分で重ね描きする

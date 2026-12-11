@@ -3,7 +3,7 @@
  *
  * 含まれるもの:
  * - トップ画面（ランク・問題一覧）と演習画面（表・エディタ・実行）
- * - SQL実験室（問題なし。CREATE TABLE した表は次の実行でも残る）
+ * - SQL実験室（問題なし。CREATE TABLE した表は次の実行でも残る。BEGIN 失敗は自動 ROLLBACK。直前の表に戻せる）
  * - problems.json の読み込みと進捗（localStorage）
  * - PGlite エンジンへの実行依頼と正解判定の表示
  * - エディタの色分け・括弧・整形・入力履歴・下書き保存・行頭空白の中点・引用符囲みの付け外し・元に戻す
@@ -21,6 +21,8 @@ import {
   runSqlOnFreshTables,
   resultsMatch,
   runPlaygroundSqlText,
+  hasPlaygroundSafetySnapshot,
+  restorePlaygroundLastRun,
   listPlaygroundObjectList,
   listPlaygroundTableColumnList,
   readPlaygroundTablePreview,
@@ -104,6 +106,28 @@ const PLAYGROUND_KEYWORD_GROUP_LIST = [
       "END",
       "REFERENCES",
       "CHECK",
+      "BEGIN",
+      "COMMIT",
+      "ROLLBACK",
+      "SAVEPOINT",
+      "START TRANSACTION",
+      "ISOLATION LEVEL",
+      "READ COMMITTED",
+      "REPEATABLE READ",
+      "SERIALIZABLE",
+      "READ UNCOMMITTED",
+      "ADD",
+      "COLUMN",
+      "ADD COLUMN",
+      "DROP COLUMN",
+      "ALTER COLUMN",
+      "RENAME",
+      "CONSTRAINT",
+      "FOREIGN KEY",
+      "UNIQUE",
+      "CASCADE",
+      "RESTRICT",
+      "DEFAULT",
     ],
   },
   {
@@ -230,6 +254,29 @@ const HIGHLIGHT_KEYWORD_SET = new Set([
   "USING",
   "EXCEPT",
   "INTERSECT",
+  "BEGIN",
+  "COMMIT",
+  "ROLLBACK",
+  "SAVEPOINT",
+  "RELEASE",
+  "START",
+  "TRANSACTION",
+  "ISOLATION",
+  "LEVEL",
+  "READ",
+  "COMMITTED",
+  "REPEATABLE",
+  "SERIALIZABLE",
+  "UNCOMMITTED",
+  "ADD",
+  "COLUMN",
+  "RENAME",
+  "CONSTRAINT",
+  "FOREIGN",
+  "UNIQUE",
+  "CASCADE",
+  "RESTRICT",
+  "DEFAULT",
 ]);
 const HIGHLIGHT_TYPE_SET = new Set([
   "INTEGER",
@@ -260,11 +307,18 @@ const FORMAT_TWO_WORD_CLAUSE_LIST = [
   "CREATE TABLE",
   "CREATE VIEW",
   "CREATE INDEX",
+  "ALTER TABLE",
+  "DROP TABLE",
   "DELETE FROM",
   "LEFT JOIN",
   "RIGHT JOIN",
   "INNER JOIN",
   "FULL JOIN",
+  "ADD COLUMN",
+  "DROP COLUMN",
+  "ALTER COLUMN",
+  "FOREIGN KEY",
+  "START TRANSACTION",
 ];
 const FORMAT_ONE_WORD_CLAUSE_SET = new Set([
   "SELECT",
@@ -278,6 +332,9 @@ const FORMAT_ONE_WORD_CLAUSE_SET = new Set([
   "LIMIT",
   "OFFSET",
   "ON",
+  "BEGIN",
+  "COMMIT",
+  "ROLLBACK",
 ]);
 
 let problemList = [];
@@ -2529,6 +2586,21 @@ function bindAiHint() {
 }
 
 /**
+ * 「直前の表に戻す」を、スナップショットがあるときだけ出す。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+function syncPlaygroundSafetyButtons() {
+  const undoButton = getElement("undoPlaygroundBtn");
+  // ボタンが無い・実験室以外では出さない
+  if (!undoButton) {
+    return;
+  }
+  undoButton.hidden = !isPlaygroundMode || !hasPlaygroundSafetySnapshot();
+}
+
+/**
  * 実験室と問題演習で、バーやタブの出し分けをする。
  *
  * 受け取る: isOn（実験室なら true）
@@ -2539,6 +2611,7 @@ function applyPlaygroundChrome(isOn) {
   getElement("hintToggle").hidden = isOn;
   getElement("openProgress").hidden = isOn;
   getElement("resetPlaygroundBtn").hidden = !isOn;
+  syncPlaygroundSafetyButtons();
   getElement("outerTabExpected").hidden = isOn;
   getElement("levelBadge").hidden = false;
   // 実験室ではヒント・想定結果・進捗をしまい、表を消すボタンだけ出す
@@ -2752,6 +2825,7 @@ async function runPlaygroundUserSql(bodyElement, sqlText) {
       "</code></div>";
     getElement("liveRegion").textContent = "エラーが出ました。" + lastRunSnapshot.message;
     await renderPlaygroundTables();
+    syncPlaygroundSafetyButtons();
     return;
   }
   const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(2);
@@ -2791,16 +2865,41 @@ async function runPlaygroundUserSql(bodyElement, sqlText) {
   resultHtml += '<div class="result-actions">';
   resultHtml += '<button type="button" class="btn-action" id="excelCopy">Excel用コピー</button>';
   resultHtml += "</div>";
+  // トランザクション中は COMMIT / ROLLBACK を結果欄からも押せるようにする
+  if (userResult.transactionOpen) {
+    resultHtml +=
+      '<p class="tx-note">トランザクション中です。COMMIT で確定、ROLLBACK で取り消せます。</p>';
+    resultHtml += '<div class="result-actions">';
+    resultHtml += '<button type="button" class="btn-action" id="playgroundCommitBtn">COMMIT</button>';
+    resultHtml += '<button type="button" class="btn-action" id="playgroundRollbackBtn">ROLLBACK</button>';
+    resultHtml += "</div>";
+  }
   bodyElement.innerHTML = resultHtml;
   getElement("liveRegion").textContent =
     "実行しました。" + userResult.rowValueList.length + "行です。表は次の実行でも残ります。";
   const excelButton = getElement("excelCopy");
+  // Excel コピーボタンがあるときだけイベントを付ける
   if (excelButton) {
     excelButton.addEventListener("click", () => {
       copyExcel(excelButton);
     });
   }
+  const commitButton = getElement("playgroundCommitBtn");
+  // トランザクション中の COMMIT ボタンがあるときだけ付ける
+  if (commitButton) {
+    commitButton.addEventListener("click", () => {
+      runPlaygroundUserSql(bodyElement, "COMMIT;");
+    });
+  }
+  const rollbackButton = getElement("playgroundRollbackBtn");
+  // トランザクション中の ROLLBACK ボタンがあるときだけ付ける
+  if (rollbackButton) {
+    rollbackButton.addEventListener("click", () => {
+      runPlaygroundUserSql(bodyElement, "ROLLBACK;");
+    });
+  }
   await renderPlaygroundTables();
+  syncPlaygroundSafetyButtons();
 }
 
 /**
@@ -3852,6 +3951,24 @@ function bindUiEvents() {
   getElement("openPlaygroundBtn").addEventListener("click", () => {
     showPlayground();
   });
+  getElement("undoPlaygroundBtn").addEventListener("click", async () => {
+    const willRestore = window.confirm("最後に実行する前の表に戻します。いまの変更は消えます。");
+    // やめるを押したときは何もしない
+    if (!willRestore) {
+      return;
+    }
+    try {
+      await restorePlaygroundLastRun();
+      lastRunSnapshot = null;
+      renderResultEmpty();
+      await renderPlaygroundTables();
+      syncPlaygroundSafetyButtons();
+      getElement("liveRegion").textContent = "直前の実行の前の表に戻しました。";
+      switchOuterTab("table");
+    } catch (restoreError) {
+      getElement("liveRegion").textContent = String(restoreError.message || restoreError);
+    }
+  });
   getElement("resetPlaygroundBtn").addEventListener("click", async () => {
     const willClear = window.confirm("実験室の表を全部消します。元に戻せません。");
     // やめるを押したときは何もしない
@@ -3864,6 +3981,7 @@ function bindUiEvents() {
       lastRunSnapshot = null;
       renderResultEmpty();
       await renderPlaygroundTables();
+      syncPlaygroundSafetyButtons();
       getElement("liveRegion").textContent = "実験室の表を全部消しました。";
     } catch (resetError) {
       getElement("liveRegion").textContent = String(resetError.message || resetError);

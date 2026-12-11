@@ -6,6 +6,7 @@
  * - 問題 JSON の CREATE / INSERT 適用
  * - 利用者 SQL の実行と、模範解答との結果比較
  * - SQL実験室用の playground スキーマ（作った表は次の実行でも残る）
+ * - 実験室の BEGIN 失敗時の自動 ROLLBACK と、実行前スナップショットからの復元
  * - 実験室の列名とデータ型の対応（information_schema）
  * - 実験室の表・VIEW 一覧と、索引が付いている列の対応
  * - 実験室の AI 用カタログ（列・型・制約・先頭数行）
@@ -79,6 +80,8 @@ export function getEngineStatus() {
  */
 export async function resetDatabase() {
   const database = await startSqlEngine();
+  // 実験室の BEGIN が残っていると、問題の DROP / INSERT も中断エラーになる
+  await forceRollbackPlaygroundTransaction(database);
   // 実験室で search_path が playground のまま残っていると、問題の INSERT が別スキーマへ行く
   await database.exec("SET search_path TO public;");
   await database.exec("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;");
@@ -86,6 +89,9 @@ export async function resetDatabase() {
 }
 
 const PLAYGROUND_SCHEMA_NAME = "playground";
+const PLAYGROUND_SAFETY_SCHEMA_NAME = "playground_safety";
+let playgroundTransactionOpen = false;
+let playgroundSafetySnapshotReady = false;
 
 /**
  * 表名を SQL 識別子として安全に引用する。英数字と _ 以外は拒否する。
@@ -101,6 +107,177 @@ export function quoteSafeTableName(rawTableName) {
 }
 
 /**
+ * 失敗して止まったトランザクションなら ROLLBACK する。
+ *
+ * 受け取る: database
+ * 返す: 取り消したとき true
+ */
+async function rollbackAbortedPlaygroundTransaction(database) {
+  try {
+    await database.query("SELECT 1 AS probe_ok");
+    return false;
+  } catch (probeError) {
+    const errorText = String(probeError.message || probeError);
+    // 中断中だけ ROLLBACK する。開いたままの BEGIN は練習用に残す
+    if (
+      !/current transaction is aborted/i.test(errorText) &&
+      !/in failed sql transaction/i.test(errorText)
+    ) {
+      throw probeError;
+    }
+    await database.exec("ROLLBACK;");
+    playgroundTransactionOpen = false;
+    return true;
+  }
+}
+
+/**
+ * 開いているトランザクションを ROLLBACK する。無いときは警告だけなので無視する。
+ *
+ * 受け取る: database
+ * 返す: なし
+ */
+async function forceRollbackPlaygroundTransaction(database) {
+  try {
+    await database.exec("ROLLBACK;");
+  } catch (rollbackError) {
+    // トランザクションが無いときの警告は無視する
+  }
+  playgroundTransactionOpen = false;
+}
+
+/**
+ * 表を変える・トランザクションを触る SQL なら true。SELECT だけの実行ではスナップショットを上書きしない。
+ *
+ * 受け取る: sqlText
+ * 返す: true / false
+ */
+function sqlMayChangePlayground(sqlText) {
+  const upperText = String(sqlText || "").toUpperCase();
+  return /\b(BEGIN|COMMIT|ROLLBACK|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|MERGE|SAVEPOINT)\b/.test(
+    upperText
+  );
+}
+
+/**
+ * SQL 文から BEGIN / COMMIT / ROLLBACK を見て、実験室がトランザクション中かを更新する。
+ *
+ * 受け取る: sqlText
+ * 返す: なし
+ */
+function updatePlaygroundTransactionOpenFromSql(sqlText) {
+  const statementList = String(sqlText || "")
+    .split(";")
+    .map((statementText) => statementText.replace(/--[^\n]*/g, " ").replace(/\s+/g, " ").trim().toUpperCase())
+    .filter((statementText) => statementText.length > 0);
+  // 各文の先頭を見て、トランザクションの開閉を更新する
+  statementList.forEach((statementText) => {
+    // BEGIN と START TRANSACTION でトランザクション開始
+    if (
+      statementText === "BEGIN" ||
+      statementText.startsWith("BEGIN ") ||
+      statementText === "START TRANSACTION" ||
+      statementText.startsWith("START TRANSACTION")
+    ) {
+      playgroundTransactionOpen = true;
+      return;
+    }
+    // COMMIT / ROLLBACK / 単独の END で閉じる（CASE の END は文全体が END にならない）
+    if (
+      statementText === "COMMIT" ||
+      statementText.startsWith("COMMIT ") ||
+      statementText === "ROLLBACK" ||
+      statementText.startsWith("ROLLBACK ") ||
+      statementText === "END"
+    ) {
+      playgroundTransactionOpen = false;
+    }
+  });
+}
+
+/**
+ * 書き込みのあと xid が付いていれば、トランザクション中とみなす。
+ *
+ * 受け取る: database
+ * 返す: なし
+ */
+async function markPlaygroundTransactionOpenFromXid(database) {
+  try {
+    const xidResult = await database.query(
+      "SELECT pg_current_xact_id_if_assigned() IS NOT NULL AS in_tx"
+    );
+    const firstRow = (xidResult.rows || [])[0];
+    // 書き込み済みのトランザクションだけ xid が付く
+    if (firstRow && firstRow.in_tx) {
+      playgroundTransactionOpen = true;
+    }
+  } catch (xidError) {
+    // xid が読めなくても、SQL 文から付けた旗はそのまま使う
+  }
+}
+
+/**
+ * from スキーマの表と VIEW を to スキーマへコピーする。
+ *
+ * 受け取る: database、fromSchemaName、toSchemaName
+ * 返す: なし
+ * 処理の流れ:
+ * 1. 行き先スキーマを作り直す
+ * 2. 表は LIKE で形をコピーしてから行を入れる
+ * 3. VIEW は定義文をコピーする
+ */
+async function cloneNamedSchema(database, fromSchemaName, toSchemaName) {
+  await database.exec(
+    "DROP SCHEMA IF EXISTS " + toSchemaName + " CASCADE; CREATE SCHEMA " + toSchemaName + ";"
+  );
+  const tableResult = await database.query(
+    "SELECT table_name, table_type FROM information_schema.tables " +
+      "WHERE table_schema = $1 AND table_type IN ('BASE TABLE', 'VIEW') " +
+      "ORDER BY CASE WHEN table_type = 'BASE TABLE' THEN 0 ELSE 1 END, table_name",
+    [fromSchemaName]
+  );
+  const rowList = tableResult.rows || [];
+  // 各表と VIEW について、行き先スキーマへコピーする
+  for (let rowIndex = 0; rowIndex < rowList.length; rowIndex += 1) {
+    const tableRow = rowList[rowIndex];
+    const quotedName = quoteSafeTableName(tableRow.table_name);
+    const fromName = fromSchemaName + "." + quotedName;
+    const toName = toSchemaName + "." + quotedName;
+    // VIEW は定義をそのままコピーする
+    if (tableRow.table_type === "VIEW") {
+      const viewResult = await database.query("SELECT pg_get_viewdef(($1::text || '.' || $2::text)::regclass, true) AS view_sql", [
+        fromSchemaName,
+        tableRow.table_name,
+      ]);
+      const viewSql = viewResult.rows && viewResult.rows[0] ? viewResult.rows[0].view_sql : "";
+      // 定義が取れた VIEW だけ作る
+      if (viewSql) {
+        await database.exec("CREATE VIEW " + toName + " AS " + viewSql);
+      }
+      continue;
+    }
+    try {
+      await database.exec("CREATE TABLE " + toName + " (LIKE " + fromName + " INCLUDING ALL);");
+    } catch (likeError) {
+      // 制約コピーに失敗したときは、列と行だけコピーする
+      await database.exec("CREATE TABLE " + toName + " AS TABLE " + fromName + " WITH NO DATA;");
+    }
+    await database.exec("INSERT INTO " + toName + " SELECT * FROM " + fromName + ";");
+  }
+}
+
+/**
+ * 実験室のいまの表を、取り消し用スキーマへ保存する。
+ *
+ * 受け取る: database
+ * 返す: なし
+ */
+async function snapshotPlaygroundToSafety(database) {
+  await cloneNamedSchema(database, PLAYGROUND_SCHEMA_NAME, PLAYGROUND_SAFETY_SCHEMA_NAME);
+  playgroundSafetySnapshotReady = true;
+}
+
+/**
  * 実験室用スキーマを用意し、search_path をそこへ向ける。
  *
  * 受け取る: なし
@@ -112,6 +289,7 @@ export function quoteSafeTableName(rawTableName) {
  */
 export async function ensurePlaygroundSchema() {
   const database = await startSqlEngine();
+  await rollbackAbortedPlaygroundTransaction(database);
   await database.exec(
     "CREATE SCHEMA IF NOT EXISTS " + PLAYGROUND_SCHEMA_NAME + "; SET search_path TO " + PLAYGROUND_SCHEMA_NAME + ";"
   );
@@ -126,8 +304,11 @@ export async function ensurePlaygroundSchema() {
  */
 export async function resetPlaygroundSchema() {
   const database = await startSqlEngine();
+  await forceRollbackPlaygroundTransaction(database);
   await database.exec(
     "DROP SCHEMA IF EXISTS " +
+      PLAYGROUND_SAFETY_SCHEMA_NAME +
+      " CASCADE; DROP SCHEMA IF EXISTS " +
       PLAYGROUND_SCHEMA_NAME +
       " CASCADE; CREATE SCHEMA " +
       PLAYGROUND_SCHEMA_NAME +
@@ -135,17 +316,105 @@ export async function resetPlaygroundSchema() {
       PLAYGROUND_SCHEMA_NAME +
       ";"
   );
+  playgroundSafetySnapshotReady = false;
 }
 
 /**
  * 実験室で SQL を実行する。表は消さない。
  *
  * 受け取る: sqlText
- * 返す: runSqlText と同じ形
+ * 返す: runSqlText の形 + transactionOpen
+ * 処理の流れ:
+ * 1. 中断したトランザクションがあれば ROLLBACK する
+ * 2. トランザクション外なら、取り消し用に表をコピーする
+ * 3. 利用者 SQL を実行する
+ * 4. 失敗したら ROLLBACK して、表を触れる状態に戻す
  */
 export async function runPlaygroundSqlText(sqlText) {
   const database = await ensurePlaygroundSchema();
-  return runSqlText(database, sqlText);
+  const recoveredAborted = await rollbackAbortedPlaygroundTransaction(database);
+  // トランザクションの外で、表が変わりうる SQL のときだけスナップショットを取る
+  if (!playgroundTransactionOpen && sqlMayChangePlayground(sqlText)) {
+    try {
+      await snapshotPlaygroundToSafety(database);
+    } catch (snapshotError) {
+      playgroundSafetySnapshotReady = false;
+    }
+  }
+  try {
+    const runResult = await runSqlText(database, sqlText);
+    updatePlaygroundTransactionOpenFromSql(sqlText);
+    await markPlaygroundTransactionOpenFromXid(database);
+    return { ...runResult, transactionOpen: playgroundTransactionOpen, recoveredAborted };
+  } catch (runError) {
+    // 失敗時: 中断したトランザクションを閉じ、次の実行とテーブル情報を通す
+    await forceRollbackPlaygroundTransaction(database);
+    const messageText = String(runError.message || runError);
+    const wrappedError = new Error(
+      messageText + " 失敗したトランザクションは取り消しました。表は実行前のままです。"
+    );
+    wrappedError.didRollback = true;
+    throw wrappedError;
+  }
+}
+
+/**
+ * 実験室がトランザクション中か。
+ *
+ * 受け取る: なし
+ * 返す: true / false
+ */
+export function isPlaygroundTransactionOpen() {
+  return playgroundTransactionOpen;
+}
+
+/**
+ * 直前の実行を取り消せるスナップショットがあるか。
+ *
+ * 受け取る: なし
+ * 返す: true / false
+ */
+export function hasPlaygroundSafetySnapshot() {
+  return playgroundSafetySnapshotReady;
+}
+
+/**
+ * 実験室の開いているトランザクションを COMMIT する。
+ *
+ * 受け取る: なし
+ * 返す: runPlaygroundSqlText と同じ形
+ */
+export async function commitPlaygroundOpenTransaction() {
+  return runPlaygroundSqlText("COMMIT;");
+}
+
+/**
+ * 実験室の開いているトランザクションを ROLLBACK する。
+ *
+ * 受け取る: なし
+ * 返す: runPlaygroundSqlText と同じ形
+ */
+export async function rollbackPlaygroundOpenTransaction() {
+  return runPlaygroundSqlText("ROLLBACK;");
+}
+
+/**
+ * 直前の実行の前の表に戻す。開いているトランザクションも閉じる。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+export async function restorePlaygroundLastRun() {
+  const database = await startSqlEngine();
+  await forceRollbackPlaygroundTransaction(database);
+  // スナップショットが無いときは空の実験室に戻す
+  if (!playgroundSafetySnapshotReady) {
+    await resetPlaygroundSchema();
+    return;
+  }
+  await cloneNamedSchema(database, PLAYGROUND_SAFETY_SCHEMA_NAME, PLAYGROUND_SCHEMA_NAME);
+  await database.exec("SET search_path TO " + PLAYGROUND_SCHEMA_NAME + ";");
+  playgroundSafetySnapshotReady = false;
 }
 
 /**
