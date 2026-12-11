@@ -613,6 +613,10 @@ export function normalizeCellValue(cellValue) {
     return Number(cellValue);
   }
   if (typeof cellValue === "string" && /^-?\d+$/.test(cellValue)) {
+    // CHAR の 0001 など、先頭ゼロ付きは数値にしない
+    if (/^-?0\d/.test(cellValue)) {
+      return cellValue;
+    }
     const asNumber = Number(cellValue);
     // 安全な整数の範囲なら数値として扱う（COUNT が文字列で返ることがある）
     if (Number.isSafeInteger(asNumber)) {
@@ -633,7 +637,7 @@ export function flattenQueryResult(queryResult) {
   const columnNameList = fieldList.map((field) => field.name);
   const objectRowList = queryResult.rows || [];
   const rowValueList = objectRowList.map((rowObject) =>
-    columnNameList.map((columnName) => normalizeCellValue(rowObject[columnName]))
+    columnNameList.map((columnName) => rowObject[columnName])
   );
   const affectedRowCount = queryResult.affectedRows ?? queryResult.rowCount ?? 0;
   return { columnNameList, rowValueList, affectedRowCount };
