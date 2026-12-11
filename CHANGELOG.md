@@ -8,6 +8,7 @@
 
 - 実験室の予約語: BEGIN / COMMIT / ROLLBACK と分離レベル、ALTER の ADD COLUMN / DROP COLUMN などをチップと色分けに足した
 - SQL実験室: BEGIN の失敗は自動で ROLLBACK し、確定後は「直前の表に戻す」で実行前に戻せる
+- SQLエディタ: COUNT などの関数を予約語と別の金色にする（Issue #28）
 
 - SQL 演習画面: Drive 試作品の UI を移植し、実行エンジンを PGlite 0.6.3（ブラウザ内 PostgreSQL）へ差し替え
 - オリジナル 5 問: `problems.json`（本の公式データは含まない）
@@ -43,6 +44,7 @@
 - 履歴セレクト: 表記を「入力履歴」に固定する（Issue #25）
 - 予測変換: Enter は改行、Tab だけ候補を入れる（Issue #27）
 - 実験室の表名: CREATE で書いた大文字・小文字の表記をタブと予測変換に出す（Issue #23）
+- キーワード帯: 列名・表名を演算子・記号のすぐ上（予約語の右列）に出す
 
 ### Fixed
 

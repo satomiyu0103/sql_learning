@@ -207,10 +207,11 @@ td.txt{font-family:var(--sans)}
 font-family:inherit;font-size:13px;padding:5px 8px;min-height:32px;max-width:160px;
 border:1.5px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);
 }
-.kw-body{overflow:auto;padding:10px 14px 12px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px 22px;max-height:230px}
+.kw-body{overflow:auto;padding:10px 14px 12px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px 22px;max-height:230px;align-items:flex-start}
 .kw-body:has(.kw-reserved-groups){max-height:320px}
 .kw-body[hidden]{display:none}
 .kw-group{flex:1 1 180px;min-width:160px}
+.kw-side-stack{flex:1 1 180px;min-width:160px;display:flex;flex-direction:column;gap:10px}
 .kw-group h3{font-size:12.5px;color:var(--ink-soft);font-weight:700;margin-bottom:7px}
 .kw-chips{display:flex;flex-wrap:wrap;gap:7px}
 .kw-reserved-groups{display:flex;flex-direction:column;gap:8px}
@@ -271,6 +272,7 @@ color:#F2F0E9;pointer-events:none;z-index:0;
 }
 #sqlHighlight .sql-comment{color:#7EE787}
 #sqlHighlight .sql-keyword{color:#79C0FF}
+#sqlHighlight .sql-function{color:#E8C547}
 #sqlHighlight .sql-type{color:#FFA657}
 #sqlHighlight .sql-alias{color:#D2A8FF}
 #sqlHighlight .sql-bracket-match{background:rgba(255,255,255,.22);border-radius:2px}
@@ -461,7 +463,7 @@ main{grid-template-columns:1fr}
 .table-scroll{max-height:300px}
 #outerPaneRun .table-scroll{max-height:none;min-height:40vh}
 .kw-body{overflow:visible;max-height:none;flex-direction:column}
-.kw-group{flex:none}
+.kw-group,.kw-side-stack{flex:none}
 .editor-wrap{min-height:220px}
 .result-body{overflow:visible}
 #outerPaneRun .result-body{overflow:auto}

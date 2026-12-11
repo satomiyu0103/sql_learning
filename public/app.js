@@ -235,20 +235,12 @@ const HIGHLIGHT_KEYWORD_SET = new Set([
   "ELSE",
   "END",
   "CHECK",
-  "COUNT",
-  "SUM",
-  "AVG",
-  "MIN",
-  "MAX",
-  "CAST",
-  "COALESCE",
   "EXISTS",
   "WITH",
   "RETURNING",
   "REFERENCES",
   "VIEW",
   "INDEX",
-  "ROUND",
   "CROSS",
   "NATURAL",
   "USING",
@@ -298,6 +290,29 @@ const HIGHLIGHT_TYPE_SET = new Set([
   "DOUBLE",
   "SERIAL",
 ]);
+const HIGHLIGHT_FUNCTION_SET = new Set([
+  "COUNT",
+  "SUM",
+  "AVG",
+  "MIN",
+  "MAX",
+  "ROUND",
+  "CAST",
+  "COALESCE",
+]);
+/**
+ * 色分けで特別扱いする語か（予約語・型・関数）。
+ *
+ * 受け取る: wordUpper
+ * 返す: true / false
+ */
+function isSqlHighlightSpecialWord(wordUpper) {
+  return (
+    HIGHLIGHT_KEYWORD_SET.has(wordUpper) ||
+    HIGHLIGHT_TYPE_SET.has(wordUpper) ||
+    HIGHLIGHT_FUNCTION_SET.has(wordUpper)
+  );
+}
 const TYPE_WITH_LENGTH_SET = new Set(["CHAR", "VARCHAR", "NUMERIC", "DECIMAL"]);
 const BRACKET_DEPTH_CYCLE = 4;
 const FORMAT_TWO_WORD_CLAUSE_LIST = [
@@ -738,7 +753,7 @@ function collectTableAliasList(sqlText) {
           lookIndex += aliasText ? 2 : 1;
         } else if (
           nextToken.kind === "word" &&
-          !HIGHLIGHT_KEYWORD_SET.has(nextToken.text.toUpperCase())
+          !isSqlHighlightSpecialWord(nextToken.text.toUpperCase())
         ) {
           // AS を省略した別名（employees E の E）
           aliasText = nextToken.text;
@@ -1255,7 +1270,7 @@ function buildHighlightHtml(sqlText, cursorPos) {
       atLineStart = false;
       continue;
     }
-    // 英数字の語句を予約語・型・別名に分ける
+    // 英数字の語句を予約語・型・関数・別名に分ける
     if (/[A-Za-z_]/.test(currentChar)) {
       let wordEnd = charIndex + 1;
       while (wordEnd < textLength && isSqlWordChar(text.charAt(wordEnd))) {
@@ -1264,11 +1279,15 @@ function buildHighlightHtml(sqlText, cursorPos) {
       const wordText = text.slice(charIndex, wordEnd);
       const wordUpper = wordText.toUpperCase();
       let wordClassName = "";
-      if (expectAliasName && !HIGHLIGHT_KEYWORD_SET.has(wordUpper) && !HIGHLIGHT_TYPE_SET.has(wordUpper)) {
+      if (expectAliasName && !isSqlHighlightSpecialWord(wordUpper)) {
         wordClassName = "sql-alias";
         expectAliasName = false;
       } else if (HIGHLIGHT_TYPE_SET.has(wordUpper)) {
         wordClassName = "sql-type";
+        expectAliasName = false;
+      // COUNT などの関数は予約語と別色にする
+      } else if (HIGHLIGHT_FUNCTION_SET.has(wordUpper)) {
+        wordClassName = "sql-function";
         expectAliasName = false;
       } else if (HIGHLIGHT_KEYWORD_SET.has(wordUpper)) {
         wordClassName = "sql-keyword";
