@@ -298,6 +298,14 @@ color:#F2F0E9;pointer-events:none;z-index:0;
 #sqlHighlight .sql-indent-dot::before{
 content:"·";position:absolute;left:0;width:1ch;color:#8B90B4;pointer-events:none;
 }
+#sqlHighlight .sql-indent-depth-0{background:rgba(255,209,102,.16)}
+#sqlHighlight .sql-indent-depth-1{background:rgba(247,120,186,.16)}
+#sqlHighlight .sql-indent-depth-2{background:rgba(86,224,214,.16)}
+#sqlHighlight .sql-indent-depth-3{background:rgba(180,230,69,.16)}
+#sqlHighlight .sql-indent-depth-0::before{color:#FFD166}
+#sqlHighlight .sql-indent-depth-1::before{color:#F778BA}
+#sqlHighlight .sql-indent-depth-2::before{color:#56E0D6}
+#sqlHighlight .sql-indent-depth-3::before{color:#B4E645}
 #sqlInput{
 flex:1 1 auto;background:transparent;color:transparent;caret-color:#F2F0E9;border:none;resize:none;
 font-family:var(--mono);font-size:14px;line-height:1.6;padding:12px 14px 12px 4px;

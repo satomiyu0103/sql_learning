@@ -6,7 +6,7 @@
  * - SQL実験室（CREATE TABLE した表は次の実行でも残る。練習用の世界の表を入れられる。BEGIN 失敗は自動 ROLLBACK。直前の表に戻せる）
  * - problems.json と playground-worlds.json の読み込みと進捗（localStorage）
  * - PGlite エンジンへの実行依頼と正解判定の表示
- * - エディタの色分け・括弧の自動閉じ・sql-formatter による整形・入力履歴・下書き保存・行頭空白の中点・引用符囲みの付け外し・元に戻す
+ * - エディタの色分け・括弧の自動閉じ・sql-formatter による整形・入力履歴・下書き保存・行頭空白の中点と深さ色・引用符囲みの付け外し・元に戻す
  * - 実験室の AI 用出力（表の列・型・制約・先頭行）
  *
  * 処理の流れ:
@@ -33,7 +33,7 @@ import {
   formatWrittenSqlTypeForDisplay,
   resetPlaygroundSchema,
   loadPlaygroundWorldTables,
-} from "./sql-engine.js?v=20261212-paren";
+} from "./sql-engine.js?v=20261212-indent";
 
 // 実験室の予約語。グループのスイッチで隠せる。予測変換は全グループを結合した順。
 const PLAYGROUND_KEYWORD_GROUP_LIST = [
@@ -1139,7 +1139,7 @@ function findBracketHighlightIndexes(sqlText, cursorPos) {
  * 2. 括弧の入れ子の深さを付ける
  * 3. 文字列・コメントを先に切り出す
  * 4. 残りの語句を予約語・型・AS のあとの別名に分ける
- * 5. 行頭のスペースに中点用の印を付ける
+ * 5. 行頭のスペース・タブに中点と深さ色を付ける
  * 6. 対括弧の印と深さの色を足して HTML にする
  */
 function buildHighlightHtml(sqlText, cursorPos) {
@@ -1151,6 +1151,7 @@ function buildHighlightHtml(sqlText, cursorPos) {
   const missIndexSet = new Set(bracketMark.missIndexList);
   const bracketDepthByCharIndex = buildBracketDepthByIndexMap(text);
   let atLineStart = true;
+  let indentColumnCount = 0;
 
   /**
    * 1 文字を、括弧の深さ色と対括弧印付きで HTML にする。
@@ -1288,9 +1289,21 @@ function buildHighlightHtml(sqlText, cursorPos) {
       atLineStart = false;
       continue;
     }
-    // 行頭のスペースは、入力値は空白のまま、見た目だけ中点にする
+    // 行頭のスペースは、入力値は空白のまま、見た目だけ中点と深さ色にする
     if (atLineStart && currentChar === " ") {
-      outHtml += '<span class="sql-indent-dot"> </span>';
+      const indentDepth = Math.floor(indentColumnCount / 4) % BRACKET_DEPTH_CYCLE;
+      outHtml +=
+        '<span class="sql-indent-dot sql-indent-depth-' + indentDepth + '"> </span>';
+      indentColumnCount += 1;
+      charIndex += 1;
+      continue;
+    }
+    // 行頭のタブは、スペース 4 個ぶんの深さとして中点色を付ける
+    if (atLineStart && currentChar === "\t") {
+      const indentDepth = Math.floor(indentColumnCount / 4) % BRACKET_DEPTH_CYCLE;
+      outHtml +=
+        '<span class="sql-indent-dot sql-indent-depth-' + indentDepth + '">\t</span>';
+      indentColumnCount += 4;
       charIndex += 1;
       continue;
     }
@@ -1298,6 +1311,7 @@ function buildHighlightHtml(sqlText, cursorPos) {
     // 改行のあとは次の行頭。タブや文字が来たら行頭扱いを終える
     if (currentChar === "\n") {
       atLineStart = true;
+      indentColumnCount = 0;
     } else if (currentChar !== " ") {
       atLineStart = false;
     }
