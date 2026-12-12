@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 # パスは / 区切り。\\ は Python のエスケープになり、実在ファイルと一致しない。
-# このリポジトリに実在するファイルだけを載せる。
+# 展開先リポジトリに実在するファイルだけを載せる。
 REQUIRED_FILES = [
     "AGENTS.md",
     "CHANGELOG.md",
