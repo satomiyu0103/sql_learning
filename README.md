@@ -4,6 +4,8 @@
 
 PGlite の版: **0.6.3**（`npm pack @electric-sql/pglite@0.6.3` からコピー。CDN は使いません）
 
+SQL の整形は **sql-formatter 15.10.0**（`npm pack sql-formatter@15.10.0` の `dist/sql-formatter.min.js`。PostgreSQL 方言。CDN は使いません）
+
 ## ローカルで開く
 
 `file://` では Wasm と `problems.json` が読めません。HTTP で開きます。
@@ -58,5 +60,6 @@ public/
 ├── app.js
 ├── sql-engine.js
 ├── problems.json
-└── vendor/pglite/   # PGlite 0.6.3
+├── vendor/pglite/         # PGlite 0.6.3
+└── vendor/sql-formatter/  # sql-formatter 15.10.0（整形ボタン）
 ```

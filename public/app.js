@@ -6,7 +6,7 @@
  * - SQL実験室（CREATE TABLE した表は次の実行でも残る。練習用の世界の表を入れられる。BEGIN 失敗は自動 ROLLBACK。直前の表に戻せる）
  * - problems.json と playground-worlds.json の読み込みと進捗（localStorage）
  * - PGlite エンジンへの実行依頼と正解判定の表示
- * - エディタの色分け・括弧・整形・入力履歴・下書き保存・行頭空白の中点・引用符囲みの付け外し・元に戻す
+ * - エディタの色分け・括弧の自動閉じ・sql-formatter による整形・入力履歴・下書き保存・行頭空白の中点・引用符囲みの付け外し・元に戻す
  * - 実験室の AI 用出力（表の列・型・制約・先頭行）
  *
  * 処理の流れ:
@@ -33,7 +33,7 @@ import {
   formatWrittenSqlTypeForDisplay,
   resetPlaygroundSchema,
   loadPlaygroundWorldTables,
-} from "./sql-engine.js?v=20261212-worlds";
+} from "./sql-engine.js?v=20261212-paren";
 
 // 実験室の予約語。グループのスイッチで隠せる。予測変換は全グループを結合した順。
 const PLAYGROUND_KEYWORD_GROUP_LIST = [
@@ -317,42 +317,14 @@ function isSqlHighlightSpecialWord(wordUpper) {
 }
 const TYPE_WITH_LENGTH_SET = new Set(["CHAR", "VARCHAR", "NUMERIC", "DECIMAL"]);
 const BRACKET_DEPTH_CYCLE = 4;
-const FORMAT_TWO_WORD_CLAUSE_LIST = [
-  "GROUP BY",
-  "ORDER BY",
-  "INSERT INTO",
-  "CREATE TABLE",
-  "CREATE VIEW",
-  "CREATE INDEX",
-  "ALTER TABLE",
-  "DROP TABLE",
-  "DELETE FROM",
-  "LEFT JOIN",
-  "RIGHT JOIN",
-  "INNER JOIN",
-  "FULL JOIN",
-  "ADD COLUMN",
-  "DROP COLUMN",
-  "ALTER COLUMN",
-  "FOREIGN KEY",
-  "START TRANSACTION",
-];
-const FORMAT_ONE_WORD_CLAUSE_SET = new Set([
-  "SELECT",
-  "FROM",
-  "WHERE",
-  "HAVING",
-  "JOIN",
-  "VALUES",
-  "UPDATE",
-  "SET",
-  "LIMIT",
-  "OFFSET",
-  "ON",
-  "BEGIN",
-  "COMMIT",
-  "ROLLBACK",
-]);
+const SQL_FORMATTER_OPTION_MAP = {
+  language: "postgresql",
+  tabWidth: 4,
+  keywordCase: "upper",
+  dataTypeCase: "upper",
+  functionCase: "upper",
+  logicalOperatorNewline: "before",
+};
 
 let problemList = [];
 let rankNameList = ["初級", "中級", "上級", "超級"];
@@ -1802,18 +1774,20 @@ function renderKeywords() {
  * 返す: insertText と cursorOffset（insertText 先頭からの文字数）
  *
  * 処理の流れ:
- * 1. 長さを書く型なら () を足し、カーソルは括弧の中へ置く
- * 2. 型名の後ろには空白を付けない
+ * 1. 長さを書く型、または COUNT などの関数なら () を足し、カーソルは括弧の中へ置く
+ * 2. 型名と関数の後ろには空白を付けない
  * 3. それ以外は、後ろが空白でも ) でも ; でもないとき空白を足す
  */
 function buildKeywordInsertPlan(word, afterText, leadingSpaceNeeded) {
   const wordUpper = word.toUpperCase();
   const isTypeName = HIGHLIGHT_TYPE_SET.has(wordUpper);
+  const isFunctionName = HIGHLIGHT_FUNCTION_SET.has(wordUpper);
+  const needsEmptyParens = TYPE_WITH_LENGTH_SET.has(wordUpper) || isFunctionName;
   const alreadyHasParens = /^\s*\(/.test(afterText);
   let coreText = word;
   let cursorOffset = word.length;
-  // 長さ指定がある型で、後ろにまだ ( が無いときは () を足す
-  if (TYPE_WITH_LENGTH_SET.has(wordUpper) && !alreadyHasParens) {
+  // 長さ付きの型や関数で、後ろにまだ ( が無いときは () を足す
+  if (needsEmptyParens && !alreadyHasParens) {
     coreText = word + "()";
     cursorOffset = word.length + 1;
   }
@@ -1823,8 +1797,8 @@ function buildKeywordInsertPlan(word, afterText, leadingSpaceNeeded) {
     insertText = " " + insertText;
     cursorOffset += 1;
   }
-  // 型以外は、続きが空白や閉じ括弧でなければ後ろに空白を足す
-  if (!isTypeName) {
+  // 型と関数以外は、続きが空白や閉じ括弧でなければ後ろに空白を足す
+  if (!isTypeName && !isFunctionName) {
     if (!/^\s/.test(afterText) && !/^[),;]/.test(afterText)) {
       insertText = insertText + " ";
     }
@@ -1853,7 +1827,7 @@ function insertSymbol(insertText) {
 }
 
 /**
- * 単語をカーソル位置へ入れる。型は後ろに空白を付けず、長さ付きなら () も足す。
+ * 単語をカーソル位置へ入れる。型と関数は後ろに空白を付けず、() が要る語は括弧も足す。
  *
  * 受け取る: word
  * 返す: なし
@@ -1930,6 +1904,148 @@ function wrapSelectionWithQuote(inputElement, quoteChar) {
   updateHighlight();
   scheduleDraftSave();
   return true;
+}
+
+/**
+ * カーソルが文字列リテラル（文字を ' や " で囲んだ部分）またはコメントの中か。
+ *
+ * 受け取る: sqlText、cursorPos
+ * 返す: true / false
+ */
+function isSqlCursorInsideStringOrComment(sqlText, cursorPos) {
+  const tokenList = tokenizeSqlForFormat(sqlText);
+  let scanPos = 0;
+  let tokenIndex = 0;
+  while (tokenIndex < tokenList.length) {
+    const tokenItem = tokenList[tokenIndex];
+    const tokenEnd = scanPos + tokenItem.text.length;
+    // カーソルがこの語句の端ではなく内側にあるときだけ、種類を見る
+    if (cursorPos > scanPos && cursorPos < tokenEnd) {
+      return tokenItem.kind === "string" || tokenItem.kind === "comment";
+    }
+    scanPos = tokenEnd;
+    tokenIndex += 1;
+  }
+  return false;
+}
+
+/**
+ * 選んだ範囲を ( ) で囲む。すでに両端が ( ) なら外す。
+ *
+ * 受け取る: inputElement
+ * 返す: なし
+ */
+function wrapSelectionWithRoundParens(inputElement) {
+  const startPos = inputElement.selectionStart;
+  const endPos = inputElement.selectionEnd;
+  const currentValue = inputElement.value;
+  const selectedText = currentValue.slice(startPos, endPos);
+  const charBefore = startPos > 0 ? currentValue.charAt(startPos - 1) : "";
+  const charAfter = endPos < currentValue.length ? currentValue.charAt(endPos) : "";
+  let nextText = "";
+  let nextStart = startPos;
+  let nextEnd = endPos;
+  // 選んだ文字そのものが ( ) で囲まれていれば、囲みを外す
+  if (
+    selectedText.length >= 2 &&
+    selectedText.charAt(0) === "(" &&
+    selectedText.charAt(selectedText.length - 1) === ")"
+  ) {
+    const innerText = selectedText.slice(1, -1);
+    nextText = currentValue.slice(0, startPos) + innerText + currentValue.slice(endPos);
+    nextStart = startPos;
+    nextEnd = startPos + innerText.length;
+  } else if (charBefore === "(" && charAfter === ")") {
+    // 選択の外側が ( ) なら、外側の囲みを外す
+    nextText = currentValue.slice(0, startPos - 1) + selectedText + currentValue.slice(endPos + 1);
+    nextStart = startPos - 1;
+    nextEnd = nextStart + selectedText.length;
+  } else {
+    const wrappedText = "(" + selectedText + ")";
+    nextText = currentValue.slice(0, startPos) + wrappedText + currentValue.slice(endPos);
+    nextStart = startPos + 1;
+    nextEnd = startPos + 1 + selectedText.length;
+  }
+  writeSqlEditorText(inputElement, nextText, nextStart, nextEnd);
+  inputElement.focus();
+  syncLineNumbers();
+  hideSuggest();
+  updateHighlight();
+  scheduleDraftSave();
+}
+
+/**
+ * ( の対になる ) を入れる、または空の () をまとめて消す。
+ *
+ * 受け取る: inputElement、keyEvent
+ * 返す: 処理したら true（既定の入力を止めた）
+ *
+ * 処理の流れ:
+ * 1. 範囲選択中の ( は、選んだ文字を括弧で囲む
+ * 2. 文字列やコメントの中では、対の自動入力をしない
+ * 3. ( を押したら () を入れ、カーソルは括弧の中へ置く
+ * 4. 次が ) のときに ) を押したら、重ねて入れずにカーソルだけ進める
+ * 5. カーソルが空の () の間で Backspace なら、両方消す
+ */
+function tryApplyRoundParenKey(inputElement, keyEvent) {
+  if (keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.altKey || keyEvent.isComposing) {
+    return false;
+  }
+  const startPos = inputElement.selectionStart;
+  const endPos = inputElement.selectionEnd;
+  const currentValue = inputElement.value;
+  // 範囲を選んだ状態の ( は、引用符と同じく囲む／外す
+  if (keyEvent.key === "(" && startPos !== endPos) {
+    keyEvent.preventDefault();
+    wrapSelectionWithRoundParens(inputElement);
+    return true;
+  }
+  if (isSqlCursorInsideStringOrComment(currentValue, startPos)) {
+    return false;
+  }
+  // ( を押したら対の ) も入れ、カーソルは真ん中へ置く
+  if (keyEvent.key === "(" && startPos === endPos) {
+    keyEvent.preventDefault();
+    const nextText = currentValue.slice(0, startPos) + "()" + currentValue.slice(endPos);
+    const nextPos = startPos + 1;
+    writeSqlEditorText(inputElement, nextText, nextPos, nextPos);
+    inputElement.focus();
+    syncLineNumbers();
+    hideSuggest();
+    updateHighlight();
+    updateSuggest();
+    scheduleDraftSave();
+    return true;
+  }
+  // 次の文字がすでに ) なら、もう一つ入れずにカーソルだけ進める
+  if (keyEvent.key === ")" && startPos === endPos && currentValue.charAt(startPos) === ")") {
+    keyEvent.preventDefault();
+    inputElement.setSelectionRange(startPos + 1, startPos + 1);
+    hideSuggest();
+    updateHighlight();
+    return true;
+  }
+  // 空の () の間で Backspace なら、開きと閉じをまとめて消す
+  if (
+    keyEvent.key === "Backspace" &&
+    startPos === endPos &&
+    startPos > 0 &&
+    currentValue.charAt(startPos - 1) === "(" &&
+    currentValue.charAt(startPos) === ")"
+  ) {
+    keyEvent.preventDefault();
+    const nextText = currentValue.slice(0, startPos - 1) + currentValue.slice(startPos + 1);
+    const nextPos = startPos - 1;
+    writeSqlEditorText(inputElement, nextText, nextPos, nextPos);
+    inputElement.focus();
+    syncLineNumbers();
+    hideSuggest();
+    updateHighlight();
+    updateSuggest();
+    scheduleDraftSave();
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -2061,7 +2177,7 @@ function positionSuggest() {
 }
 
 /**
- * 候補語で今の単語を置き換える。型は後ろ空白なし、長さ付きなら () も足す。
+ * 候補語で今の単語を置き換える。型と関数は後ろ空白なし、() が要る語は括弧も足す。
  *
  * 受け取る: candidateWord
  * 返す: なし
@@ -4064,127 +4180,29 @@ function tokenizeSqlForFormat(sqlText) {
 }
 
 /**
- * 次の語句が句の予約語なら、その名前と使う個数を返す。
- *
- * 受け取る: tokenList、tokenIndex
- * 返す: { clauseName, consumeCount } または null
- */
-function readFormatClauseAt(tokenList, tokenIndex) {
-  const firstToken = tokenList[tokenIndex];
-  if (!firstToken || firstToken.kind !== "word") {
-    return null;
-  }
-  let nextWord = "";
-  let lookIndex = tokenIndex + 1;
-  while (lookIndex < tokenList.length) {
-    const lookToken = tokenList[lookIndex];
-    if (lookToken.kind === "space") {
-      lookIndex += 1;
-      continue;
-    }
-    if (lookToken.kind === "word") {
-      nextWord = lookToken.text.toUpperCase();
-    }
-    break;
-  }
-  const twoName = firstToken.text.toUpperCase() + " " + nextWord;
-  if (FORMAT_TWO_WORD_CLAUSE_LIST.indexOf(twoName) >= 0) {
-    return { clauseName: firstToken.text + " " + nextWord, consumeCount: lookIndex - tokenIndex + 1 };
-  }
-  if (FORMAT_ONE_WORD_CLAUSE_SET.has(firstToken.text.toUpperCase())) {
-    return { clauseName: firstToken.text, consumeCount: 1 };
-  }
-  return null;
-}
-
-/**
- * 予約語の前で改行し、句の中をスペース 4 個で字下げした SQL を返す。
+ * sql-formatter で PostgreSQL 向けに読みやすくそろえた SQL を返す。
  *
  * 受け取る: sqlText
- * 返す: 整形した文字列
+ * 返す: 整形した文字列。空、またはライブラリが無いときは入力のまま
+ *
+ * 処理の流れ:
+ * 1. 前後の空白だけなら入力を返す
+ * 2. 画面に読み込んだ sql-formatter の format に渡す
+ * 3. 末尾の改行の有無を入力に合わせる
  */
 function formatSqlText(sqlText) {
-  const tokenList = tokenizeSqlForFormat(sqlText.trim());
-  let outText = "";
-  let tokenIndex = 0;
-  let isFirstClause = true;
-  let afterClauseKeyword = false;
-  while (tokenIndex < tokenList.length) {
-    const clauseInfo = readFormatClauseAt(tokenList, tokenIndex);
-    // 句の予約語は行頭へ出し、続きは字下げする
-    if (clauseInfo) {
-      if (!isFirstClause) {
-        outText += "\n";
-      }
-      const andOrName = tokenList[tokenIndex].text.toUpperCase();
-      if (andOrName === "AND" || andOrName === "OR") {
-        outText += INDENT_SPACE_TEXT;
-      }
-      let consumed = 0;
-      while (consumed < clauseInfo.consumeCount && tokenIndex < tokenList.length) {
-        const pieceToken = tokenList[tokenIndex];
-        if (pieceToken.kind !== "space") {
-          if (consumed > 0 && pieceToken.kind === "word") {
-            outText += " ";
-          }
-          outText += pieceToken.text;
-        }
-        tokenIndex += 1;
-        consumed += 1;
-      }
-      outText += "\n" + INDENT_SPACE_TEXT;
-      isFirstClause = false;
-      afterClauseKeyword = true;
-      continue;
-    }
-    const tokenItem = tokenList[tokenIndex];
-    // 元の空白は捨て、句の中はスペース 1 個でつなぐ
-    if (tokenItem.kind === "space") {
-      tokenIndex += 1;
-      continue;
-    }
-    if (tokenItem.kind === "comment") {
-      if (outText && !outText.endsWith("\n")) {
-        outText += " ";
-      }
-      outText += tokenItem.text;
-      tokenIndex += 1;
-      afterClauseKeyword = false;
-      continue;
-    }
-    if (
-      tokenItem.kind === "word" &&
-      (tokenItem.text.toUpperCase() === "AND" || tokenItem.text.toUpperCase() === "OR")
-    ) {
-      outText += "\n" + INDENT_SPACE_TEXT + tokenItem.text + " ";
-      tokenIndex += 1;
-      afterClauseKeyword = true;
-      continue;
-    }
-    // 比較記号とカンマの前後に空白を入れて読みやすくする
-    if (tokenItem.kind === "punct" && (tokenItem.text === "=" || tokenItem.text === "<" || tokenItem.text === ">" || tokenItem.text === ",")) {
-      if (tokenItem.text === ",") {
-        outText += ", ";
-      } else {
-        if (outText && !outText.endsWith(" ") && !outText.endsWith("\n")) {
-          outText += " ";
-        }
-        outText += tokenItem.text + " ";
-      }
-      afterClauseKeyword = false;
-      tokenIndex += 1;
-      continue;
-    }
-    if (!afterClauseKeyword && outText && !outText.endsWith(" ") && !outText.endsWith("\n")) {
-      if (tokenItem.kind !== "punct" || tokenItem.text === "(") {
-        outText += " ";
-      }
-    }
-    outText += tokenItem.text;
-    afterClauseKeyword = false;
-    tokenIndex += 1;
+  const sourceText = String(sqlText ?? "");
+  // 空白だけのときは、ライブラリに渡さずそのまま返す
+  if (!sourceText.trim()) {
+    return sourceText;
   }
-  return outText.replace(/[ \t]+\n/g, "\n").trim() + (sqlText.endsWith("\n") ? "\n" : "");
+  const formatterApi = globalThis.sqlFormatter;
+  // 読み込みに失敗しているときは入力を消さない
+  if (!formatterApi || typeof formatterApi.format !== "function") {
+    return sourceText;
+  }
+  const formattedText = formatterApi.format(sourceText.trim(), SQL_FORMATTER_OPTION_MAP);
+  return formattedText.replace(/[ \t]+\n/g, "\n").trimEnd() + (sourceText.endsWith("\n") ? "\n" : "");
 }
 
 /**
@@ -4348,6 +4366,10 @@ function bindUiEvents() {
         wrapSelectionWithQuote(inputElement, keyEvent.key);
         return;
       }
+    }
+    // ( の対閉じ、空の () の Backspace、次が ) のときの重ね打ち防止
+    if (tryApplyRoundParenKey(inputElement, keyEvent)) {
+      return;
     }
     // Ctrl+Enter / Command+Enter は予測変換中でも実行する
     if ((keyEvent.ctrlKey || keyEvent.metaKey) && keyEvent.key === "Enter") {
