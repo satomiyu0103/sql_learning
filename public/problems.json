@@ -49,27 +49,30 @@
       "question_no": "Q2",
       "chapter_number": 4,
       "judge_enabled": true,
-      "prompt_text": "カフェメニューから、価格が500円以上の商品の名前と価格を、価格が高い順に取り出してください。",
-      "hint_text": "menusテーブルを使います。並べ替えは ORDER BY、高い順は DESC です",
-      "model_sql": "SELECT name, price\nFROM menus\nWHERE price >= 500\nORDER BY price DESC;",
+      "prompt_text": "ファミレスのメニューから、価格が500円以上の商品の名前と価格を、価格が高い順に取り出してください。",
+      "hint_text": "menu_itemsテーブルを使います。並べ替えは ORDER BY、高い順は DESC です",
+      "model_sql": "SELECT name, price\nFROM menu_items\nWHERE price >= 500\nORDER BY price DESC;",
       "tables": {
-        "menus": {
-          "label_ja": "メニュー",
-          "create_sql": "CREATE TABLE menus (id INTEGER, name TEXT, price INTEGER);",
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
           "columns": [
             {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
             {"column_name": "name", "label_ja": "商品名", "value_kind": "txt"},
-            {"column_name": "price", "label_ja": "価格（円）", "value_kind": "num"}
+            {"column_name": "category", "label_ja": "分類", "value_kind": "txt"},
+            {"column_name": "price", "label_ja": "価格（円）", "value_kind": "num"},
+            {"column_name": "spicy_level", "label_ja": "辛さ", "value_kind": "num"},
+            {"column_name": "lunch_only", "label_ja": "ランチ限定", "value_kind": "num"}
           ],
           "rows": [
-            [1, "カフェラテ", 500],
-            [2, "チョコケーキ", 600],
-            [3, "ブレンドコーヒー", 450],
-            [4, "パンケーキ", 550],
-            [5, "ハーブティー", 400],
-            [6, "チーズケーキ", 520],
-            [7, "アイスコーヒー", 380],
-            [8, "モンブラン", 580]
+            [1, "チーズハンバーグ", "ハンバーグ", 1080, 1, null],
+            [2, "ハンバーグ定食", "ハンバーグ", 980, 0, null],
+            [3, "日替わりランチ", "ランチ", 850, 0, 1],
+            [4, "ナポリタン", "パスタ", 750, 0, null],
+            [5, "チョコケーキ", "デザート", 600, 0, null],
+            [6, "お子様プレート", "お子様", 550, 0, null],
+            [7, "メロンソーダ", "ドリンク", 420, 0, null],
+            [8, "ブレンドコーヒー", "ドリンク", 380, 0, null]
           ]
         }
       },
