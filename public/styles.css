@@ -46,7 +46,7 @@ font-family:var(--sans);font-size:15px;line-height:1.55;
 button{font-family:inherit;cursor:pointer;min-height:36px}
 /* 表や入力欄はブラウザ初期値に頼らず、本文のゴシック指定を必ず継承させる（継承漏れ防止） */
 table,input,select,textarea{font-family:inherit}
-button:focus-visible,[tabindex]:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+button:focus-visible,[tabindex]:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 h1,h2,h3{margin:0}
 
 /* ===== サイト名の段（演習画面の一番上） ===== */
@@ -92,6 +92,15 @@ background:transparent;color:#fff;border:1.5px solid #8B90B4;border-radius:6px;
 padding:5px 12px;font-size:13px;font-weight:600;min-height:32px;white-space:nowrap;
 }
 .btn-ghost:hover{border-color:#fff}
+.playground-world-load{
+display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%;
+}
+.playground-world-load[hidden]{display:none !important}
+.playground-world-load select{
+min-height:44px;padding:6px 10px;border-radius:6px;border:1.5px solid #8B90B4;
+background:var(--navy-2);color:#fff;font-size:13px;font-weight:600;max-width:100%;
+}
+#loadPlaygroundWorldBtn{min-height:44px}
 .level-pill{
 flex:0 0 auto;background:var(--navy);color:#fff;font-weight:700;
 font-size:11.5px;padding:3px 7px;border-radius:4px;white-space:nowrap;line-height:1.35;margin-top:1px;
@@ -187,6 +196,10 @@ font-family:var(--sans);flex:none;white-space:nowrap;
 .table-tabs .object-kind-label{font-weight:700;font-size:11px;margin-left:4px;color:var(--ink-soft)}
 .cols-desc{font-size:12.5px;color:var(--ink-soft)}
 .table-scroll{flex:1 1 auto;overflow:auto;min-height:0}
+#outerPaneTable .table-scroll:has(.result-empty){
+padding:12px 14px;
+}
+#outerPaneTable .table-scroll:has(.result-empty) .result-empty{margin:0}
 table.data{border-collapse:collapse;width:100%;font-size:12.8px;font-family:var(--sans)}
 table.data th,table.data td{padding:5px 7px;text-align:left;border-bottom:1px solid var(--line-soft);white-space:nowrap}
 table.data thead th{

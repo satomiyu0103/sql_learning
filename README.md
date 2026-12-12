@@ -1,4 +1,4 @@
-# 個人用 SQL 学習サイト
+# 試して覚えるSQL
 
 ブラウザだけで PostgreSQL 方言の SQL を練習する静的サイトです。サーバは使いません。実行エンジンは PGlite（Wasm の PostgreSQL）を `public/vendor/pglite/` に同梱しています。
 
@@ -15,16 +15,21 @@ python -m http.server 8080
 
 ブラウザで `http://localhost:8080/` を開く。
 
-確認スクリプト（任意）:
+公開前（GitHub へ push する前）に次を実行します。問題データの検証も含みます。
+
+```powershell
+python scripts/pre_deploy_check.py
+```
+
+PGlite や実行エンジンを触ったときだけ、任意で:
 
 ```powershell
 node scripts/smoke_pglite.mjs
-node scripts/verify_problems.mjs
 ```
 
 ## できること
 
-- オリジナル 5 問（章番号つき）。演習は実行のたびに表を初期化する
+- オリジナル 44 問（初級〜超級）。演習は実行のたびに表を初期化する
 - **SQL実験室**: 問題なし。`CREATE TABLE` で表を作れる。作った表は次の実行でも残る（ページを閉じると消える）
 - UPDATE / INSERT / DELETE の回数制限なし
 - PostgreSQL の `OFFSET … FETCH` が通る
@@ -35,7 +40,7 @@ node scripts/verify_problems.mjs
 - 広告・お布施・問い合わせの本番リンク
 - Render 上の PostgreSQL サーバ
 
-問題データは `public/problems.json` です。後から問を足せます。超級は空のままです。
+問題データは `public/problems.json` です。ランクの出題順は [doc/agent/問題集_要件・設計.md](doc/agent/問題集_要件・設計.md) にあります。`problem_id` は新規の問にだけ付けます。既存の id の付け替え・削除はしません（進捗の保存に使っています）。
 
 ## 公開 URL
 

@@ -1,92 +1,540 @@
 {
   "book_title": "スッキリわかるSQL入門 第3版",
-  "note": "問題とデータはオリジナル。本の掲載コード・家計簿の公式 INSERT は含まない。chapter_number は学習ガイド用。",
-  "rank_order": ["初級", "中級", "上級", "超級"],
+  "note": "問題とデータはオリジナル。本の掲載コード・家計簿の公式 INSERT は含まない。chapter_number は学習ガイド用。出題順はランク内の学習順。",
+  "rank_order": [
+    "初級",
+    "中級",
+    "上級",
+    "超級"
+  ],
   "problems": [
     {
-      "problem_id": "q1",
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q6",
       "rank_name": "初級",
       "question_no": "Q1",
-      "chapter_number": 3,
-      "judge_enabled": true,
-      "prompt_text": "出版年（release_year）が不明の書籍一覧を取得してください。",
-      "hint_text": "不明は IS NULL で表します",
-      "model_sql": "SELECT *\nFROM books\nWHERE release_year IS NULL;",
-      "tables": {
-        "books": {
-          "label_ja": "書籍",
-          "create_sql": "CREATE TABLE books (id INTEGER, name TEXT, release_year INTEGER, total_page INTEGER);",
-          "columns": [
-            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
-            {"column_name": "name", "label_ja": "書名", "value_kind": "txt"},
-            {"column_name": "release_year", "label_ja": "出版年", "value_kind": "num"},
-            {"column_name": "total_page", "label_ja": "総ページ数", "value_kind": "num"}
-          ],
-          "rows": [
-            [1, "SQL入門ガイド", 2021, 240],
-            [2, "きほんのDB", null, 198],
-            [3, "データ設計の教科書", 2020, 312],
-            [4, "図解リレーショナル", null, 156],
-            [5, "実践データベース", 2022, 210],
-            [6, "はじめてのSQL", 2019, 180],
-            [7, "データ分析入門", 2023, 267],
-            [8, "Webアプリの仕組み", 2018, 230],
-            [9, "テスト設計入門", 2021, 190],
-            [10, "業務システム入門", 2017, 275],
-            [11, "クラウド活用ガイド", 2024, 205],
-            [12, "情報セキュリティ入門", 2020, 260]
-          ]
-        }
-      },
-      "keyword_on": ["SELECT", "FROM", "WHERE", "IS NULL", "AND", "OR"],
-      "keyword_off": ["GROUP BY", "JOIN", "ORDER BY"],
-      "operator_on": ["=", "<>"],
-      "operator_off": [">", "<", "+", "-"]
-    },
-    {
-      "problem_id": "q2",
-      "rank_name": "初級",
-      "question_no": "Q2",
-      "chapter_number": 4,
-      "judge_enabled": true,
-      "prompt_text": "ファミレスのメニューから、価格が500円以上の商品の名前と価格を、価格が高い順に取り出してください。",
-      "hint_text": "menu_itemsテーブルを使います。並べ替えは ORDER BY、高い順は DESC です",
-      "model_sql": "SELECT name, price\nFROM menu_items\nWHERE price >= 500\nORDER BY price DESC;",
+      "prompt_text": "ファミレスのメニュー品目を、すべての列のまま取り出してください。",
+      "hint_text": "全部の列が欲しいときは SELECT * を使います。表名は menu_items です",
+      "model_sql": "SELECT *\nFROM menu_items;",
       "tables": {
         "menu_items": {
           "label_ja": "メニュー品目",
           "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
           "columns": [
-            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
-            {"column_name": "name", "label_ja": "商品名", "value_kind": "txt"},
-            {"column_name": "category", "label_ja": "分類", "value_kind": "txt"},
-            {"column_name": "price", "label_ja": "価格（円）", "value_kind": "num"},
-            {"column_name": "spicy_level", "label_ja": "辛さ", "value_kind": "num"},
-            {"column_name": "lunch_only", "label_ja": "ランチ限定", "value_kind": "num"}
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
           ],
           "rows": [
-            [1, "チーズハンバーグ", "ハンバーグ", 1080, 1, null],
-            [2, "ハンバーグ定食", "ハンバーグ", 980, 0, null],
-            [3, "日替わりランチ", "ランチ", 850, 0, 1],
-            [4, "ナポリタン", "パスタ", 750, 0, null],
-            [5, "チョコケーキ", "デザート", 600, 0, null],
-            [6, "お子様プレート", "お子様", 550, 0, null],
-            [7, "メロンソーダ", "ドリンク", 420, 0, null],
-            [8, "ブレンドコーヒー", "ドリンク", 380, 0, null]
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
           ]
         }
       },
-      "keyword_on": ["SELECT", "FROM", "WHERE", "AND", "OR", "ORDER BY", "DESC", "ASC"],
-      "keyword_off": ["GROUP BY", "JOIN", "IS NULL"],
-      "operator_on": [">=", "<=", ">", "<", "=", "<>"],
-      "operator_off": ["+", "-"]
+      "keyword_on": [
+        "SELECT",
+        "FROM"
+      ],
+      "keyword_off": [
+        "WHERE",
+        "GROUP BY",
+        "JOIN"
+      ]
     },
     {
-      "problem_id": "q3",
-      "rank_name": "中級",
-      "question_no": "Q3",
-      "chapter_number": 3,
       "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q7",
+      "rank_name": "初級",
+      "question_no": "Q2",
+      "prompt_text": "書籍の書名（name）と出版年（release_year）だけを取り出してください。",
+      "hint_text": "必要な列名を SELECT のあとにカンマで並べます。表名は books です",
+      "model_sql": "SELECT name, release_year\nFROM books;",
+      "tables": {
+        "books": {
+          "label_ja": "書籍",
+          "create_sql": "CREATE TABLE books (id INTEGER, name TEXT, release_year INTEGER, total_page INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "書名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "release_year",
+              "label_ja": "出版年",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "total_page",
+              "label_ja": "総ページ数",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "SQL入門ガイド",
+              2021,
+              240
+            ],
+            [
+              2,
+              "きほんのDB",
+              null,
+              198
+            ],
+            [
+              3,
+              "データ設計の教科書",
+              2020,
+              312
+            ],
+            [
+              4,
+              "図解リレーショナル",
+              null,
+              156
+            ],
+            [
+              5,
+              "実践データベース",
+              2022,
+              210
+            ],
+            [
+              6,
+              "はじめてのSQL",
+              2019,
+              180
+            ],
+            [
+              7,
+              "データ分析入門",
+              2023,
+              267
+            ],
+            [
+              8,
+              "Webアプリの仕組み",
+              2018,
+              230
+            ],
+            [
+              9,
+              "テスト設計入門",
+              2021,
+              190
+            ],
+            [
+              10,
+              "業務システム入門",
+              2017,
+              275
+            ],
+            [
+              11,
+              "クラウド活用ガイド",
+              2024,
+              205
+            ],
+            [
+              12,
+              "情報セキュリティ入門",
+              2020,
+              260
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM"
+      ],
+      "keyword_off": [
+        "WHERE",
+        "GROUP BY",
+        "JOIN"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q8",
+      "rank_name": "初級",
+      "question_no": "Q3",
+      "prompt_text": "営業部の社員について、名前と部署を取り出してください。",
+      "hint_text": "条件は WHERE で書きます。部署名は '営業部' のように引用符で囲みます",
+      "model_sql": "SELECT name, department\nFROM employees\nWHERE department = '営業部';",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE"
+      ],
+      "keyword_off": [
+        "AND",
+        "GROUP BY",
+        "JOIN",
+        "ORDER BY"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">",
+        "<",
+        ">=",
+        "<="
+      ],
+      "operator_off": [
+        "=",
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q9",
+      "rank_name": "初級",
+      "question_no": "Q4",
+      "prompt_text": "ファミレスのメニューから、価格が800円より高い商品の名前と価格を取り出してください。",
+      "hint_text": "より大きいことは > で表します。800 は引用符なしの数字です",
+      "model_sql": "SELECT name, price\nFROM menu_items\nWHERE price > 800;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE"
+      ],
+      "keyword_off": [
+        "AND",
+        "ORDER BY",
+        "GROUP BY",
+        "JOIN"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "=",
+        ">=",
+        "<=",
+        "<>"
+      ],
+      "operator_off": [
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q3",
+      "rank_name": "初級",
+      "question_no": "Q5",
+      "chapter_number": 3,
       "prompt_text": "開発部の社員で、給与が350000以上の人の名前と給与を取り出してください。",
       "hint_text": "employeesテーブルを使います。条件は2つあるので AND でつなぎます。部の名前は '開発部' のように引用符で囲んで書きます",
       "model_sql": "SELECT name, salary\nFROM employees\nWHERE department = '開発部'\n  AND salary >= 350000;",
@@ -95,34 +543,1552 @@
           "label_ja": "社員",
           "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
           "columns": [
-            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
-            {"column_name": "name", "label_ja": "名前", "value_kind": "txt"},
-            {"column_name": "department", "label_ja": "部署", "value_kind": "txt"},
-            {"column_name": "salary", "label_ja": "給与（円）", "value_kind": "num"}
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
           ],
           "rows": [
-            [1, "佐藤健", "開発部", 420000],
-            [2, "鈴木花", "営業部", 380000],
-            [3, "高橋翔", "開発部", 310000],
-            [4, "田中葵", "総務部", 340000],
-            [5, "伊藤陸", "開発部", 460000],
-            [6, "渡辺凛", "営業部", 295000],
-            [7, "山本湊", "開発部", 355000],
-            [8, "中村澪", "人事部", 330000]
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
           ]
         }
       },
-      "keyword_on": ["SELECT", "FROM", "WHERE", "AND", "OR"],
-      "keyword_off": ["GROUP BY", "JOIN", "ORDER BY", "IS NULL"],
-      "operator_on": ["=", ">=", "<=", "<>"],
-      "operator_off": [">", "<", "+", "-"]
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "AND"
+      ],
+      "keyword_off": [
+        "OR",
+        "GROUP BY",
+        "JOIN",
+        "ORDER BY"
+      ]
     },
     {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">=",
+        "<=",
+        ">",
+        "<",
+        "=",
+        "<>"
+      ],
+      "operator_off": [
+        "+",
+        "-"
+      ],
+      "problem_id": "q2",
+      "rank_name": "初級",
+      "question_no": "Q6",
+      "chapter_number": 4,
+      "prompt_text": "ファミレスのメニューから、価格が500円以上の商品の名前と価格を、価格が高い順に取り出してください。",
+      "hint_text": "menu_itemsテーブルを使います。並べ替えは ORDER BY、高い順は DESC です",
+      "model_sql": "SELECT name, price\nFROM menu_items\nWHERE price >= 500\nORDER BY price DESC;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "ORDER BY",
+        "DESC",
+        "ASC"
+      ],
+      "keyword_off": [
+        "GROUP BY",
+        "JOIN",
+        "IS NULL"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q10",
+      "rank_name": "初級",
+      "question_no": "Q7",
+      "prompt_text": "商品名に「ハンバーグ」を含む品目について、名前と分類を取り出してください。",
+      "hint_text": "一部分が一致する条件は LIKE です。前後に何かあってもよいときは %ハンバーグ% と書きます",
+      "model_sql": "SELECT name, category\nFROM menu_items\nWHERE name LIKE '%ハンバーグ%';",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "LIKE"
+      ],
+      "keyword_off": [
+        "IN",
+        "BETWEEN",
+        "GROUP BY",
+        "JOIN"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">=",
+        "<="
+      ],
+      "operator_off": [
+        "=",
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q11",
+      "rank_name": "初級",
+      "question_no": "Q8",
+      "prompt_text": "給与が330000以上400000以下の社員について、名前と給与を取り出してください。",
+      "hint_text": "範囲は BETWEEN 小さい値 AND 大きい値 で書けます",
+      "model_sql": "SELECT name, salary\nFROM employees\nWHERE salary BETWEEN 330000 AND 400000;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "BETWEEN",
+        "AND"
+      ],
+      "keyword_off": [
+        "IN",
+        "LIKE",
+        "GROUP BY",
+        "JOIN"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q12",
+      "rank_name": "初級",
+      "question_no": "Q9",
+      "prompt_text": "分類がドリンクまたはお子様の商品について、名前と分類を取り出してください。",
+      "hint_text": "いくつかの値のどれか、は IN ('ドリンク', 'お子様') で書けます",
+      "model_sql": "SELECT name, category\nFROM menu_items\nWHERE category IN ('ドリンク', 'お子様');",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "IN"
+      ],
+      "keyword_off": [
+        "LIKE",
+        "BETWEEN",
+        "GROUP BY",
+        "JOIN"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q1",
+      "rank_name": "初級",
+      "question_no": "Q10",
+      "chapter_number": 3,
+      "prompt_text": "出版年（release_year）が不明の書籍一覧を取得してください。",
+      "hint_text": "不明は IS NULL で表します",
+      "model_sql": "SELECT *\nFROM books\nWHERE release_year IS NULL;",
+      "tables": {
+        "books": {
+          "label_ja": "書籍",
+          "create_sql": "CREATE TABLE books (id INTEGER, name TEXT, release_year INTEGER, total_page INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "書名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "release_year",
+              "label_ja": "出版年",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "total_page",
+              "label_ja": "総ページ数",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "SQL入門ガイド",
+              2021,
+              240
+            ],
+            [
+              2,
+              "きほんのDB",
+              null,
+              198
+            ],
+            [
+              3,
+              "データ設計の教科書",
+              2020,
+              312
+            ],
+            [
+              4,
+              "図解リレーショナル",
+              null,
+              156
+            ],
+            [
+              5,
+              "実践データベース",
+              2022,
+              210
+            ],
+            [
+              6,
+              "はじめてのSQL",
+              2019,
+              180
+            ],
+            [
+              7,
+              "データ分析入門",
+              2023,
+              267
+            ],
+            [
+              8,
+              "Webアプリの仕組み",
+              2018,
+              230
+            ],
+            [
+              9,
+              "テスト設計入門",
+              2021,
+              190
+            ],
+            [
+              10,
+              "業務システム入門",
+              2017,
+              275
+            ],
+            [
+              11,
+              "クラウド活用ガイド",
+              2024,
+              205
+            ],
+            [
+              12,
+              "情報セキュリティ入門",
+              2020,
+              260
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "IS NULL"
+      ],
+      "keyword_off": [
+        "AND",
+        "GROUP BY",
+        "JOIN",
+        "ORDER BY"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "table_state",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q13",
+      "rank_name": "初級",
+      "question_no": "Q11",
+      "prompt_text": "menu_items に、ホットココアを1行追加してください。id は 9、分類はドリンク、価格は 450、spicy_level は 0、lunch_only は NULL です。",
+      "hint_text": "1行足すときは INSERT INTO 表名 (...) VALUES (...) です。文字列は引用符、NULL は引用符なしです",
+      "model_sql": "INSERT INTO menu_items (id, name, category, price, spicy_level, lunch_only)\nVALUES (9, 'ホットココア', 'ドリンク', 450, 0, NULL);",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "INSERT",
+        "INTO",
+        "VALUES"
+      ],
+      "keyword_off": [
+        "UPDATE",
+        "DELETE",
+        "SELECT",
+        "JOIN"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "table_state",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q14",
+      "rank_name": "初級",
+      "question_no": "Q12",
+      "prompt_text": "高橋翔の給与を 330000 に更新してください。",
+      "hint_text": "UPDATE 表名 SET 列 = 値 WHERE 条件 です。WHERE を付けて、高橋翔だけを対象にします",
+      "model_sql": "UPDATE employees\nSET salary = 330000\nWHERE name = '高橋翔';",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "UPDATE",
+        "SET",
+        "WHERE"
+      ],
+      "keyword_off": [
+        "INSERT",
+        "DELETE",
+        "JOIN",
+        "GROUP BY"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "table_state",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q15",
+      "rank_name": "初級",
+      "question_no": "Q13",
+      "prompt_text": "出版年が不明の書籍を、books から削除してください。",
+      "hint_text": "DELETE FROM 表名 WHERE 条件 です。不明は IS NULL です。WHERE を付けて、対象の行だけ消します",
+      "model_sql": "DELETE FROM books\nWHERE release_year IS NULL;",
+      "tables": {
+        "books": {
+          "label_ja": "書籍",
+          "create_sql": "CREATE TABLE books (id INTEGER, name TEXT, release_year INTEGER, total_page INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "書名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "release_year",
+              "label_ja": "出版年",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "total_page",
+              "label_ja": "総ページ数",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "SQL入門ガイド",
+              2021,
+              240
+            ],
+            [
+              2,
+              "きほんのDB",
+              null,
+              198
+            ],
+            [
+              3,
+              "データ設計の教科書",
+              2020,
+              312
+            ],
+            [
+              4,
+              "図解リレーショナル",
+              null,
+              156
+            ],
+            [
+              5,
+              "実践データベース",
+              2022,
+              210
+            ],
+            [
+              6,
+              "はじめてのSQL",
+              2019,
+              180
+            ],
+            [
+              7,
+              "データ分析入門",
+              2023,
+              267
+            ],
+            [
+              8,
+              "Webアプリの仕組み",
+              2018,
+              230
+            ],
+            [
+              9,
+              "テスト設計入門",
+              2021,
+              190
+            ],
+            [
+              10,
+              "業務システム入門",
+              2017,
+              275
+            ],
+            [
+              11,
+              "クラウド活用ガイド",
+              2024,
+              205
+            ],
+            [
+              12,
+              "情報セキュリティ入門",
+              2020,
+              260
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "DELETE",
+        "FROM",
+        "WHERE",
+        "IS NULL"
+      ],
+      "keyword_off": [
+        "INSERT",
+        "UPDATE",
+        "JOIN",
+        "GROUP BY"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q16",
+      "rank_name": "初級",
+      "question_no": "Q14",
+      "prompt_text": "書名と総ページ数を取り出してください。著者の表は使わず、書籍の表だけを使ってください。",
+      "hint_text": "表が2つ並んでいても、この問では books だけを FROM に書きます。JOIN は使いません",
+      "model_sql": "SELECT name, total_page\nFROM books;",
+      "tables": {
+        "books": {
+          "label_ja": "書籍",
+          "create_sql": "CREATE TABLE books (id INTEGER, name TEXT, release_year INTEGER, total_page INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "書名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "release_year",
+              "label_ja": "出版年",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "total_page",
+              "label_ja": "総ページ数",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "SQL入門ガイド",
+              2021,
+              240
+            ],
+            [
+              2,
+              "きほんのDB",
+              null,
+              198
+            ],
+            [
+              3,
+              "データ設計の教科書",
+              2020,
+              312
+            ],
+            [
+              4,
+              "図解リレーショナル",
+              null,
+              156
+            ],
+            [
+              5,
+              "実践データベース",
+              2022,
+              210
+            ],
+            [
+              6,
+              "はじめてのSQL",
+              2019,
+              180
+            ],
+            [
+              7,
+              "データ分析入門",
+              2023,
+              267
+            ],
+            [
+              8,
+              "Webアプリの仕組み",
+              2018,
+              230
+            ],
+            [
+              9,
+              "テスト設計入門",
+              2021,
+              190
+            ],
+            [
+              10,
+              "業務システム入門",
+              2017,
+              275
+            ],
+            [
+              11,
+              "クラウド活用ガイド",
+              2024,
+              205
+            ],
+            [
+              12,
+              "情報セキュリティ入門",
+              2020,
+              260
+            ]
+          ]
+        },
+        "authors": {
+          "label_ja": "著者",
+          "create_sql": "CREATE TABLE authors (id INTEGER, author_name TEXT, birth_year INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "author_name",
+              "label_ja": "著者名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "birth_year",
+              "label_ja": "生年",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "青木直",
+              1980
+            ],
+            [
+              2,
+              "村上遥",
+              1975
+            ],
+            [
+              3,
+              "小林海",
+              1990
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM"
+      ],
+      "keyword_off": [
+        "JOIN",
+        "WHERE",
+        "GROUP BY"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q17",
+      "rank_name": "中級",
+      "question_no": "Q1",
+      "prompt_text": "メニュー品目は何件ありますか。件数だけを取り出してください。",
+      "hint_text": "表全体の件数は COUNT(*) です。GROUP BY はまだ使いません",
+      "model_sql": "SELECT COUNT(*)\nFROM menu_items;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "COUNT"
+      ],
+      "keyword_off": [
+        "GROUP BY",
+        "WHERE",
+        "JOIN",
+        "DISTINCT"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q18",
+      "rank_name": "中級",
+      "question_no": "Q2",
+      "prompt_text": "社員の部署名を、重複を除いて取り出してください。",
+      "hint_text": "同じ値を1回だけにするのは DISTINCT です",
+      "model_sql": "SELECT DISTINCT department\nFROM employees;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "DISTINCT"
+      ],
+      "keyword_off": [
+        "GROUP BY",
+        "JOIN",
+        "WHERE",
+        "COUNT"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
       "problem_id": "q4",
       "rank_name": "中級",
-      "question_no": "Q4",
+      "question_no": "Q3",
       "chapter_number": 6,
-      "judge_enabled": true,
       "prompt_text": "商品の分類（category）ごとに、商品の数を数えてください。",
       "hint_text": "productsテーブルを使います。数えるのは COUNT(*)、分類ごとにまとめるのは GROUP BY です",
       "model_sql": "SELECT category, COUNT(*)\nFROM products\nGROUP BY category;",
@@ -131,36 +2097,737 @@
           "label_ja": "商品",
           "create_sql": "CREATE TABLE products (id INTEGER, name TEXT, category TEXT, price INTEGER);",
           "columns": [
-            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
-            {"column_name": "name", "label_ja": "商品名", "value_kind": "txt"},
-            {"column_name": "category", "label_ja": "分類", "value_kind": "txt"},
-            {"column_name": "price", "label_ja": "価格（円）", "value_kind": "num"}
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            }
           ],
           "rows": [
-            [1, "りんご", "食品", 150],
-            [2, "牛乳", "飲料", 220],
-            [3, "パン", "食品", 180],
-            [4, "緑茶", "飲料", 160],
-            [5, "ノート", "雑貨", 320],
-            [6, "ボールペン", "雑貨", 110],
-            [7, "チーズ", "食品", 430],
-            [8, "コーヒー豆", "飲料", 890],
-            [9, "タオル", "雑貨", 540],
-            [10, "ヨーグルト", "食品", 140]
+            [
+              1,
+              "りんご",
+              "食品",
+              150
+            ],
+            [
+              2,
+              "牛乳",
+              "飲料",
+              220
+            ],
+            [
+              3,
+              "パン",
+              "食品",
+              180
+            ],
+            [
+              4,
+              "緑茶",
+              "飲料",
+              160
+            ],
+            [
+              5,
+              "ノート",
+              "雑貨",
+              320
+            ],
+            [
+              6,
+              "ボールペン",
+              "雑貨",
+              110
+            ],
+            [
+              7,
+              "チーズ",
+              "食品",
+              430
+            ],
+            [
+              8,
+              "コーヒー豆",
+              "飲料",
+              890
+            ],
+            [
+              9,
+              "タオル",
+              "雑貨",
+              540
+            ],
+            [
+              10,
+              "ヨーグルト",
+              "食品",
+              140
+            ]
           ]
         }
       },
-      "keyword_on": ["SELECT", "FROM", "GROUP BY", "COUNT(*)", "AS"],
-      "keyword_off": ["WHERE", "JOIN", "ORDER BY", "IS NULL"],
-      "operator_on": [],
-      "operator_off": ["=", "<>", ">", "<", "+", "-"]
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "GROUP BY",
+        "COUNT",
+        "AS"
+      ],
+      "keyword_off": [
+        "WHERE",
+        "JOIN",
+        "ORDER BY",
+        "HAVING"
+      ]
     },
     {
-      "problem_id": "q5",
-      "rank_name": "上級",
-      "question_no": "Q5",
-      "chapter_number": 8,
       "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">="
+      ],
+      "operator_off": [
+        "=",
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q19",
+      "rank_name": "中級",
+      "question_no": "Q4",
+      "prompt_text": "分類ごとの平均価格を取り出し、平均が600円以上の分類だけ残してください。列名は category と avg_price にしてください。",
+      "hint_text": "集計したあとの条件は HAVING です。平均は AVG、列の名前は AS avg_price です",
+      "model_sql": "SELECT category, ROUND(AVG(price)) AS avg_price\nFROM menu_items\nGROUP BY category\nHAVING AVG(price) >= 600;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "GROUP BY",
+        "HAVING",
+        "AVG",
+        "ROUND",
+        "AS"
+      ],
+      "keyword_off": [
+        "WHERE",
+        "JOIN",
+        "LIMIT",
+        "UNION"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q20",
+      "rank_name": "中級",
+      "question_no": "Q5",
+      "prompt_text": "商品名と、ランチ限定フラグを取り出してください。lunch_only が NULL のときは 0 として表示し、列名は lunch_only にしてください。",
+      "hint_text": "NULL を別の値に置き換えるのは COALESCE です。COALESCE(lunch_only, 0) と書きます",
+      "model_sql": "SELECT name, COALESCE(lunch_only, 0) AS lunch_only\nFROM menu_items;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "COALESCE",
+        "AS"
+      ],
+      "keyword_off": [
+        "CASE",
+        "GROUP BY",
+        "JOIN",
+        "WHERE"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">="
+      ],
+      "operator_off": [
+        "=",
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q21",
+      "rank_name": "中級",
+      "question_no": "Q6",
+      "prompt_text": "商品名と、価格が1000円以上なら「高め」、それ以外なら「ふつう」という表示を取り出してください。表示の列名は price_band にしてください。",
+      "hint_text": "条件で値を切り替えるのは CASE WHEN ... THEN ... ELSE ... END です",
+      "model_sql": "SELECT name,\n  CASE WHEN price >= 1000 THEN '高め' ELSE 'ふつう' END AS price_band\nFROM menu_items;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "CASE",
+        "WHEN",
+        "THEN",
+        "ELSE",
+        "END",
+        "AS"
+      ],
+      "keyword_off": [
+        "COALESCE",
+        "GROUP BY",
+        "JOIN",
+        "HAVING"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q22",
+      "rank_name": "中級",
+      "question_no": "Q7",
+      "prompt_text": "給与が高い順に、名前と給与を3人分だけ取り出してください。",
+      "hint_text": "高い順は ORDER BY salary DESC、件数を限るのは LIMIT 3 です",
+      "model_sql": "SELECT name, salary\nFROM employees\nORDER BY salary DESC\nLIMIT 3;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "ORDER BY",
+        "DESC",
+        "LIMIT"
+      ],
+      "keyword_off": [
+        "OFFSET",
+        "GROUP BY",
+        "JOIN",
+        "DISTINCT"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q23",
+      "rank_name": "中級",
+      "question_no": "Q8",
+      "prompt_text": "店Aと店Bの人気商品名を、重複を除いて1つの一覧にしてください。",
+      "hint_text": "2つの SELECT を縦につなぐのは UNION です。同じ名前は1回になります",
+      "model_sql": "SELECT name FROM shop_a_hits\nUNION\nSELECT name FROM shop_b_hits;",
+      "tables": {
+        "shop_a_hits": {
+          "label_ja": "店Aの人気商品",
+          "create_sql": "CREATE TABLE shop_a_hits (id INTEGER, name TEXT);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ"
+            ],
+            [
+              2,
+              "ナポリタン"
+            ],
+            [
+              3,
+              "ブレンドコーヒー"
+            ]
+          ]
+        },
+        "shop_b_hits": {
+          "label_ja": "店Bの人気商品",
+          "create_sql": "CREATE TABLE shop_b_hits (id INTEGER, name TEXT);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "ナポリタン"
+            ],
+            [
+              2,
+              "チョコケーキ"
+            ],
+            [
+              3,
+              "メロンソーダ"
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "UNION"
+      ],
+      "keyword_off": [
+        "JOIN",
+        "GROUP BY",
+        "WHERE",
+        "LIMIT"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">=",
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q5",
+      "rank_name": "中級",
+      "question_no": "Q9",
+      "chapter_number": 8,
       "prompt_text": "注文金額が10000円以上の注文について、注文した顧客の名前と注文金額を取り出してください。",
       "hint_text": "orders と customers の2テーブルを使います。JOIN でつなぎ、orders.customer_id = customers.id で結びます",
       "model_sql": "SELECT customers.name, orders.amount\nFROM orders\nJOIN customers\n  ON orders.customer_id = customers.id\nWHERE orders.amount >= 10000;",
@@ -169,40 +2836,2979 @@
           "label_ja": "顧客",
           "create_sql": "CREATE TABLE customers (id INTEGER, name TEXT);",
           "columns": [
-            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
-            {"column_name": "name", "label_ja": "名前", "value_kind": "txt"}
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            }
           ],
           "rows": [
-            [1, "佐藤健"],
-            [2, "鈴木花"],
-            [3, "高橋翔"],
-            [4, "田中葵"],
-            [5, "伊藤陸"]
+            [
+              1,
+              "佐藤健"
+            ],
+            [
+              2,
+              "鈴木花"
+            ],
+            [
+              3,
+              "高橋翔"
+            ],
+            [
+              4,
+              "田中葵"
+            ],
+            [
+              5,
+              "伊藤陸"
+            ]
           ]
         },
         "orders": {
           "label_ja": "注文",
           "create_sql": "CREATE TABLE orders (id INTEGER, customer_id INTEGER, amount INTEGER);",
           "columns": [
-            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
-            {"column_name": "customer_id", "label_ja": "顧客番号", "value_kind": "num"},
-            {"column_name": "amount", "label_ja": "注文金額（円）", "value_kind": "num"}
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "customer_id",
+              "label_ja": "顧客番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "amount",
+              "label_ja": "注文金額（円）",
+              "value_kind": "num"
+            }
           ],
           "rows": [
-            [1, 1, 12800],
-            [2, 2, 5400],
-            [3, 1, 32000],
-            [4, 3, 9800],
-            [5, 4, 15600],
-            [6, 5, 45000],
-            [7, 2, 11000]
+            [
+              1,
+              1,
+              12800
+            ],
+            [
+              2,
+              2,
+              5400
+            ],
+            [
+              3,
+              1,
+              32000
+            ],
+            [
+              4,
+              3,
+              9800
+            ],
+            [
+              5,
+              4,
+              15600
+            ],
+            [
+              6,
+              5,
+              45000
+            ],
+            [
+              7,
+              2,
+              11000
+            ]
           ]
         }
       },
-      "keyword_on": ["SELECT", "FROM", "JOIN", "ON", "WHERE", "AND"],
-      "keyword_off": ["GROUP BY", "ORDER BY", "IS NULL"],
-      "operator_on": [">=", "="],
-      "operator_off": ["<>", ">", "<", "+", "-"]
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "JOIN",
+        "INNER JOIN",
+        "ON",
+        "WHERE"
+      ],
+      "keyword_off": [
+        "GROUP BY",
+        "LEFT JOIN",
+        "UNION",
+        "HAVING"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q24",
+      "rank_name": "上級",
+      "question_no": "Q1",
+      "prompt_text": "席の名前と、その席の注文明細の番号を取り出してください。まだ注文が無い席も含めてください。",
+      "hint_text": "左側の表は残して右側が無くても出すのは LEFT JOIN です。席が左、注文明細が右です",
+      "model_sql": "SELECT dining_tables.table_label, order_lines.id\nFROM dining_tables\nLEFT JOIN order_lines\n  ON dining_tables.id = order_lines.table_id;",
+      "tables": {
+        "dining_tables": {
+          "label_ja": "席",
+          "create_sql": "CREATE TABLE dining_tables (id INTEGER, table_label TEXT);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "table_label",
+              "label_ja": "席の名前",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "窓際1"
+            ],
+            [
+              2,
+              "窓際2"
+            ],
+            [
+              3,
+              "カウンター1"
+            ],
+            [
+              4,
+              "お子様席"
+            ]
+          ]
+        },
+        "order_lines": {
+          "label_ja": "注文明細",
+          "create_sql": "CREATE TABLE order_lines (id INTEGER, table_id INTEGER, item_id INTEGER, quantity INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "table_id",
+              "label_ja": "席番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "item_id",
+              "label_ja": "商品番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "quantity",
+              "label_ja": "数量",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              1,
+              1,
+              2
+            ],
+            [
+              2,
+              1,
+              4,
+              1
+            ],
+            [
+              3,
+              2,
+              7,
+              1
+            ],
+            [
+              4,
+              3,
+              2,
+              1
+            ],
+            [
+              5,
+              2,
+              1,
+              1
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "LEFT JOIN",
+        "JOIN",
+        "ON"
+      ],
+      "keyword_off": [
+        "RIGHT JOIN",
+        "GROUP BY",
+        "WHERE",
+        "UNION"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q25",
+      "rank_name": "上級",
+      "question_no": "Q2",
+      "prompt_text": "社員の名前と案件名を取り出してください。まだ配属が無い社員も含め、FROM には assignments を先に書き、RIGHT JOIN で employees をつないでください。",
+      "hint_text": "RIGHT JOIN は右側の表を残します。チップに無いときは手入力できます。LEFT JOIN の左右を入れ替えた形です",
+      "model_sql": "SELECT employees.name, assignments.project_name\nFROM assignments\nRIGHT JOIN employees\n  ON employees.id = assignments.employee_id;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        },
+        "assignments": {
+          "label_ja": "配属",
+          "create_sql": "CREATE TABLE assignments (employee_id INTEGER, project_name TEXT);",
+          "columns": [
+            {
+              "column_name": "employee_id",
+              "label_ja": "社員番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "project_name",
+              "label_ja": "案件名",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "在庫アプリ"
+            ],
+            [
+              3,
+              "在庫アプリ"
+            ],
+            [
+              5,
+              "採用サイト"
+            ],
+            [
+              7,
+              "採用サイト"
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "JOIN",
+        "ON",
+        "RIGHT JOIN"
+      ],
+      "keyword_off": [
+        "LEFT JOIN",
+        "GROUP BY",
+        "WHERE",
+        "UNION"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q26",
+      "rank_name": "上級",
+      "question_no": "Q3",
+      "prompt_text": "席の名前、商品名、数量を取り出してください。3つの表を結合してください。",
+      "hint_text": "dining_tables と order_lines と menu_items を JOIN します。席.id = 明細.table_id、明細.item_id = 商品.id です",
+      "model_sql": "SELECT dining_tables.table_label, menu_items.name, order_lines.quantity\nFROM dining_tables\nJOIN order_lines ON dining_tables.id = order_lines.table_id\nJOIN menu_items ON menu_items.id = order_lines.item_id;",
+      "tables": {
+        "dining_tables": {
+          "label_ja": "席",
+          "create_sql": "CREATE TABLE dining_tables (id INTEGER, table_label TEXT);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "table_label",
+              "label_ja": "席の名前",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "窓際1"
+            ],
+            [
+              2,
+              "窓際2"
+            ],
+            [
+              3,
+              "カウンター1"
+            ],
+            [
+              4,
+              "お子様席"
+            ]
+          ]
+        },
+        "order_lines": {
+          "label_ja": "注文明細",
+          "create_sql": "CREATE TABLE order_lines (id INTEGER, table_id INTEGER, item_id INTEGER, quantity INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "table_id",
+              "label_ja": "席番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "item_id",
+              "label_ja": "商品番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "quantity",
+              "label_ja": "数量",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              1,
+              1,
+              2
+            ],
+            [
+              2,
+              1,
+              4,
+              1
+            ],
+            [
+              3,
+              2,
+              7,
+              1
+            ],
+            [
+              4,
+              3,
+              2,
+              1
+            ],
+            [
+              5,
+              2,
+              1,
+              1
+            ]
+          ]
+        },
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "JOIN",
+        "ON"
+      ],
+      "keyword_off": [
+        "LEFT JOIN",
+        "GROUP BY",
+        "UNION",
+        "HAVING"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q27",
+      "rank_name": "上級",
+      "question_no": "Q4",
+      "prompt_text": "一度でも注文されたことがある商品の名前を取り出してください。",
+      "hint_text": "注文された商品番号は IN (SELECT item_id FROM order_lines) で書けます",
+      "model_sql": "SELECT name\nFROM menu_items\nWHERE id IN (SELECT item_id FROM order_lines);",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        },
+        "order_lines": {
+          "label_ja": "注文明細",
+          "create_sql": "CREATE TABLE order_lines (id INTEGER, table_id INTEGER, item_id INTEGER, quantity INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "table_id",
+              "label_ja": "席番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "item_id",
+              "label_ja": "商品番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "quantity",
+              "label_ja": "数量",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              1,
+              1,
+              2
+            ],
+            [
+              2,
+              1,
+              4,
+              1
+            ],
+            [
+              3,
+              2,
+              7,
+              1
+            ],
+            [
+              4,
+              3,
+              2,
+              1
+            ],
+            [
+              5,
+              2,
+              1,
+              1
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "IN"
+      ],
+      "keyword_off": [
+        "JOIN",
+        "GROUP BY",
+        "EXISTS",
+        "UNION"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">"
+      ],
+      "operator_off": [
+        "=",
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q28",
+      "rank_name": "上級",
+      "question_no": "Q5",
+      "prompt_text": "メニュー全体の平均価格より高い商品について、名前と価格を取り出してください。",
+      "hint_text": "平均は (SELECT AVG(price) FROM menu_items) のように、値が1つのサブクエリで書けます",
+      "model_sql": "SELECT name, price\nFROM menu_items\nWHERE price > (SELECT AVG(price) FROM menu_items);",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "AVG"
+      ],
+      "keyword_off": [
+        "IN",
+        "JOIN",
+        "GROUP BY",
+        "HAVING"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">="
+      ],
+      "operator_off": [
+        "=",
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q29",
+      "rank_name": "上級",
+      "question_no": "Q6",
+      "prompt_text": "分類ごとの平均価格を派生表にして、平均が600円以上の分類だけ取り出してください。列名は category と avg_price です。",
+      "hint_text": "FROM (SELECT ... GROUP BY ...) AS 別名 の形です。平均は ROUND(AVG(price)) にします",
+      "model_sql": "SELECT category, avg_price\nFROM (\n  SELECT category, ROUND(AVG(price)) AS avg_price\n  FROM menu_items\n  GROUP BY category\n) AS category_avg\nWHERE avg_price >= 600;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "AS",
+        "GROUP BY",
+        "WHERE",
+        "AVG",
+        "ROUND"
+      ],
+      "keyword_off": [
+        "JOIN",
+        "HAVING",
+        "IN",
+        "UNION"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "catalog",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q30",
+      "rank_name": "上級",
+      "question_no": "Q7",
+      "prompt_text": "guest_comments という表を作ってください。列は id（INTEGER）、guest_name（TEXT）、body_text（TEXT）です。",
+      "hint_text": "CREATE TABLE 表名 (列名 型, ...) です。型は INTEGER と TEXT を使います",
+      "model_sql": "CREATE TABLE guest_comments (\n  id INTEGER,\n  guest_name TEXT,\n  body_text TEXT\n);",
+      "tables": {},
+      "catalog_expect": {
+        "tables": [
+          {
+            "table_name": "guest_comments",
+            "column_name_list": [
+              "id",
+              "guest_name",
+              "body_text"
+            ]
+          }
+        ]
+      },
+      "keyword_on": [
+        "CREATE TABLE",
+        "CREATE",
+        "TABLE",
+        "INTEGER",
+        "TEXT"
+      ],
+      "keyword_off": [
+        "CREATE VIEW",
+        "ALTER TABLE",
+        "DROP TABLE",
+        "INSERT"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "catalog",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q31",
+      "rank_name": "上級",
+      "question_no": "Q8",
+      "prompt_text": "ランチ限定（lunch_only が 1）の商品について、名前と価格を返す VIEW lunch_menu を作ってください。",
+      "hint_text": "CREATE VIEW 名前 AS SELECT ... です。作ったあと、想定結果は VIEW への問い合わせでも確認します",
+      "model_sql": "CREATE VIEW lunch_menu AS\nSELECT name, price\nFROM menu_items\nWHERE lunch_only = 1;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "catalog_expect": {
+        "views": [
+          {
+            "view_name": "lunch_menu",
+            "column_name_list": [
+              "name",
+              "price"
+            ]
+          }
+        ]
+      },
+      "keyword_on": [
+        "CREATE VIEW",
+        "CREATE",
+        "VIEW",
+        "AS",
+        "SELECT",
+        "FROM",
+        "WHERE"
+      ],
+      "keyword_off": [
+        "CREATE TABLE",
+        "CREATE INDEX",
+        "JOIN",
+        "GROUP BY"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "catalog",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q32",
+      "rank_name": "上級",
+      "question_no": "Q9",
+      "prompt_text": "menu_items の name 列に、idx_menu_name という索引を作ってください。",
+      "hint_text": "CREATE INDEX 索引名 ON 表名 (列名) です",
+      "model_sql": "CREATE INDEX idx_menu_name ON menu_items (name);",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "catalog_expect": {
+        "indexes": [
+          {
+            "index_name": "idx_menu_name",
+            "table_name": "menu_items"
+          }
+        ]
+      },
+      "keyword_on": [
+        "CREATE INDEX",
+        "CREATE",
+        "INDEX",
+        "ON"
+      ],
+      "keyword_off": [
+        "CREATE TABLE",
+        "CREATE VIEW",
+        "DROP",
+        "ALTER TABLE"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "catalog",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q33",
+      "rank_name": "上級",
+      "question_no": "Q10",
+      "prompt_text": "menu_items に、calorie という INTEGER の列を追加してください。",
+      "hint_text": "ALTER TABLE 表名 ADD COLUMN 列名 型 です",
+      "model_sql": "ALTER TABLE menu_items ADD COLUMN calorie INTEGER;",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "catalog_expect": {
+        "tables": [
+          {
+            "table_name": "menu_items",
+            "column_name_list": [
+              "calorie"
+            ]
+          }
+        ]
+      },
+      "keyword_on": [
+        "ALTER TABLE",
+        "ALTER",
+        "ADD",
+        "COLUMN",
+        "ADD COLUMN",
+        "INTEGER"
+      ],
+      "keyword_off": [
+        "DROP COLUMN",
+        "CREATE TABLE",
+        "UPDATE",
+        "JOIN"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "table_state",
+      "operator_on": [
+        "=",
+        "+",
+        "-"
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<"
+      ],
+      "problem_id": "q34",
+      "rank_name": "上級",
+      "question_no": "Q11",
+      "prompt_text": "1回の実行で、佐藤健の給与を10000円減らし、鈴木花の給与を10000円足してください。BEGIN と COMMIT で囲んでください。",
+      "hint_text": "BEGIN; UPDATE ...; UPDATE ...; COMMIT; をまとめて書きます。途中で止めずに1回で実行します",
+      "model_sql": "BEGIN;\nUPDATE employees SET salary = salary - 10000 WHERE name = '佐藤健';\nUPDATE employees SET salary = salary + 10000 WHERE name = '鈴木花';\nCOMMIT;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "BEGIN",
+        "COMMIT",
+        "UPDATE",
+        "SET",
+        "WHERE"
+      ],
+      "keyword_off": [
+        "ROLLBACK",
+        "SAVEPOINT",
+        "INSERT",
+        "DELETE"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "table_state",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q35",
+      "rank_name": "上級",
+      "question_no": "Q12",
+      "prompt_text": "渡辺凛を削除する SQL を BEGIN の中で書いたあと、ROLLBACK して取り消してください。行は残ったままにしてください。",
+      "hint_text": "BEGIN; DELETE ...; ROLLBACK; です。ROLLBACK すると、BEGIN 以降の変更がなかったことになります",
+      "model_sql": "BEGIN;\nDELETE FROM employees WHERE name = '渡辺凛';\nROLLBACK;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "BEGIN",
+        "ROLLBACK",
+        "DELETE",
+        "FROM",
+        "WHERE"
+      ],
+      "keyword_off": [
+        "COMMIT",
+        "SAVEPOINT",
+        "INSERT",
+        "UPDATE"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">"
+      ],
+      "operator_off": [
+        "=",
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q36",
+      "rank_name": "超級",
+      "question_no": "Q1",
+      "prompt_text": "ドリンクのいずれかの価格より高い商品について、名前と価格を取り出してください。ANY を使ってください。",
+      "hint_text": "price > ANY (SELECT price FROM menu_items WHERE category = 'ドリンク') と書きます",
+      "model_sql": "SELECT name, price\nFROM menu_items\nWHERE price > ANY (\n  SELECT price FROM menu_items WHERE category = 'ドリンク'\n);",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "ANY"
+      ],
+      "keyword_off": [
+        "ALL",
+        "JOIN",
+        "GROUP BY",
+        "UNION"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">"
+      ],
+      "operator_off": [
+        "=",
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q37",
+      "rank_name": "超級",
+      "question_no": "Q2",
+      "prompt_text": "すべてのドリンクより高い商品について、名前と価格を取り出してください。ALL を使ってください。",
+      "hint_text": "price > ALL (SELECT price FROM menu_items WHERE category = 'ドリンク') と書きます",
+      "model_sql": "SELECT name, price\nFROM menu_items\nWHERE price > ALL (\n  SELECT price FROM menu_items WHERE category = 'ドリンク'\n);",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "ALL"
+      ],
+      "keyword_off": [
+        "ANY",
+        "JOIN",
+        "GROUP BY",
+        "UNION"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        ">",
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        "+",
+        "-"
+      ],
+      "problem_id": "q38",
+      "rank_name": "超級",
+      "question_no": "Q3",
+      "prompt_text": "同じジャンルの平均売上冊数より多く売れた本について、書名と売れた冊数を取り出してください。4つの表を結合し、ジャンル平均はサブクエリで求めてください。",
+      "hint_text": "ebooks / ebook_authors / genres / sales を JOIN します。WHERE copies_sold > (その本と同じ genre_id の AVG) です",
+      "model_sql": "SELECT ebooks.title, sales.copies_sold\nFROM ebooks\nJOIN ebook_authors ON ebook_authors.id = ebooks.author_id\nJOIN genres ON genres.id = ebooks.genre_id\nJOIN sales ON sales.ebook_id = ebooks.id\nWHERE sales.copies_sold > (\n  SELECT AVG(sales_inner.copies_sold)\n  FROM sales AS sales_inner\n  JOIN ebooks AS ebooks_inner ON ebooks_inner.id = sales_inner.ebook_id\n  WHERE ebooks_inner.genre_id = ebooks.genre_id\n);",
+      "tables": {
+        "ebooks": {
+          "label_ja": "電子書籍",
+          "create_sql": "CREATE TABLE ebooks (id INTEGER, title TEXT, author_id INTEGER, genre_id INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "title",
+              "label_ja": "書名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "author_id",
+              "label_ja": "著者番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "genre_id",
+              "label_ja": "ジャンル番号",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "SQL入門ガイド",
+              1,
+              1
+            ],
+            [
+              2,
+              "きほんのDB",
+              1,
+              1
+            ],
+            [
+              3,
+              "夜のカフェ",
+              2,
+              2
+            ],
+            [
+              4,
+              "朝の列車",
+              2,
+              2
+            ],
+            [
+              5,
+              "星の地図",
+              3,
+              3
+            ],
+            [
+              6,
+              "旅の手帳",
+              3,
+              3
+            ]
+          ]
+        },
+        "ebook_authors": {
+          "label_ja": "著者",
+          "create_sql": "CREATE TABLE ebook_authors (id INTEGER, author_name TEXT);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "author_name",
+              "label_ja": "著者名",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "青木直"
+            ],
+            [
+              2,
+              "村上遥"
+            ],
+            [
+              3,
+              "小林海"
+            ]
+          ]
+        },
+        "genres": {
+          "label_ja": "ジャンル",
+          "create_sql": "CREATE TABLE genres (id INTEGER, genre_name TEXT);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "genre_name",
+              "label_ja": "ジャンル名",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "技術"
+            ],
+            [
+              2,
+              "物語"
+            ],
+            [
+              3,
+              "実用"
+            ]
+          ]
+        },
+        "sales": {
+          "label_ja": "売上",
+          "create_sql": "CREATE TABLE sales (ebook_id INTEGER, copies_sold INTEGER);",
+          "columns": [
+            {
+              "column_name": "ebook_id",
+              "label_ja": "書籍番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "copies_sold",
+              "label_ja": "売れた冊数",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              120
+            ],
+            [
+              2,
+              40
+            ],
+            [
+              3,
+              80
+            ],
+            [
+              4,
+              90
+            ],
+            [
+              5,
+              30
+            ],
+            [
+              6,
+              70
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "JOIN",
+        "ON",
+        "WHERE",
+        "AS",
+        "AVG"
+      ],
+      "keyword_off": [
+        "UNION",
+        "HAVING",
+        "LEFT JOIN",
+        "LIMIT"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q39",
+      "rank_name": "超級",
+      "question_no": "Q4",
+      "prompt_text": "配属がある社員の名前と「配属あり」、配属が無い社員の名前と「未配属」を、UNION で1つの一覧にしてください。列名は person_name と assign_label です。",
+      "hint_text": "配属ありは INNER JOIN、未配属は LEFT JOIN のあと assignments.employee_id IS NULL です。2つの SELECT を UNION します",
+      "model_sql": "SELECT employees.name AS person_name, '配属あり' AS assign_label\nFROM employees\nJOIN assignments ON employees.id = assignments.employee_id\nUNION\nSELECT employees.name, '未配属'\nFROM employees\nLEFT JOIN assignments ON employees.id = assignments.employee_id\nWHERE assignments.employee_id IS NULL;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        },
+        "assignments": {
+          "label_ja": "配属",
+          "create_sql": "CREATE TABLE assignments (employee_id INTEGER, project_name TEXT);",
+          "columns": [
+            {
+              "column_name": "employee_id",
+              "label_ja": "社員番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "project_name",
+              "label_ja": "案件名",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "在庫アプリ"
+            ],
+            [
+              3,
+              "在庫アプリ"
+            ],
+            [
+              5,
+              "採用サイト"
+            ],
+            [
+              7,
+              "採用サイト"
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "SELECT",
+        "FROM",
+        "JOIN",
+        "LEFT JOIN",
+        "ON",
+        "UNION",
+        "WHERE",
+        "IS NULL",
+        "AS"
+      ],
+      "keyword_off": [
+        "GROUP BY",
+        "HAVING",
+        "IN",
+        "LIMIT"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "table_state",
+      "operator_on": [
+        "+",
+        ">=",
+        "="
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "-"
+      ],
+      "problem_id": "q40",
+      "rank_name": "超級",
+      "question_no": "Q5",
+      "prompt_text": "2回以上注文された商品の価格を、50円上げてください。",
+      "hint_text": "UPDATE ... SET price = price + 50 WHERE id IN (SELECT item_id FROM order_lines GROUP BY item_id HAVING COUNT(*) >= 2) です",
+      "model_sql": "UPDATE menu_items\nSET price = price + 50\nWHERE id IN (\n  SELECT item_id FROM order_lines\n  GROUP BY item_id\n  HAVING COUNT(*) >= 2\n);",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "商品名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "category",
+              "label_ja": "分類",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "price",
+              "label_ja": "価格（円）",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "spicy_level",
+              "label_ja": "辛さ",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "lunch_only",
+              "label_ja": "ランチ限定",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "チーズハンバーグ",
+              "ハンバーグ",
+              1080,
+              1,
+              null
+            ],
+            [
+              2,
+              "ハンバーグ定食",
+              "ハンバーグ",
+              980,
+              0,
+              null
+            ],
+            [
+              3,
+              "日替わりランチ",
+              "ランチ",
+              850,
+              0,
+              1
+            ],
+            [
+              4,
+              "ナポリタン",
+              "パスタ",
+              750,
+              0,
+              null
+            ],
+            [
+              5,
+              "チョコケーキ",
+              "デザート",
+              600,
+              0,
+              null
+            ],
+            [
+              6,
+              "お子様プレート",
+              "お子様",
+              550,
+              0,
+              null
+            ],
+            [
+              7,
+              "メロンソーダ",
+              "ドリンク",
+              420,
+              0,
+              null
+            ],
+            [
+              8,
+              "ブレンドコーヒー",
+              "ドリンク",
+              380,
+              0,
+              null
+            ]
+          ]
+        },
+        "order_lines": {
+          "label_ja": "注文明細",
+          "create_sql": "CREATE TABLE order_lines (id INTEGER, table_id INTEGER, item_id INTEGER, quantity INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "table_id",
+              "label_ja": "席番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "item_id",
+              "label_ja": "商品番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "quantity",
+              "label_ja": "数量",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              1,
+              1,
+              2
+            ],
+            [
+              2,
+              1,
+              4,
+              1
+            ],
+            [
+              3,
+              2,
+              7,
+              1
+            ],
+            [
+              4,
+              3,
+              2,
+              1
+            ],
+            [
+              5,
+              2,
+              1,
+              1
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "UPDATE",
+        "SET",
+        "WHERE",
+        "IN",
+        "SELECT",
+        "FROM",
+        "GROUP BY",
+        "HAVING",
+        "COUNT"
+      ],
+      "keyword_off": [
+        "DELETE",
+        "JOIN",
+        "INSERT",
+        "UNION"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "table_state",
+      "operator_on": [
+        "=",
+        "+"
+      ],
+      "operator_off": [
+        "<>",
+        ">",
+        "<",
+        "-"
+      ],
+      "problem_id": "q41",
+      "rank_name": "超級",
+      "question_no": "Q6",
+      "prompt_text": "佐藤健の給与を1000円足したところで SAVEPOINT after_first を置き、そのあと5000円足してから SAVEPOINT まで戻し、COMMIT してください。",
+      "hint_text": "ROLLBACK TO SAVEPOINT after_first で、セーブポイントより後の変更だけ取り消します",
+      "model_sql": "BEGIN;\nUPDATE employees SET salary = salary + 1000 WHERE name = '佐藤健';\nSAVEPOINT after_first;\nUPDATE employees SET salary = salary + 5000 WHERE name = '佐藤健';\nROLLBACK TO SAVEPOINT after_first;\nCOMMIT;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "BEGIN",
+        "SAVEPOINT",
+        "ROLLBACK",
+        "COMMIT",
+        "UPDATE",
+        "SET",
+        "WHERE"
+      ],
+      "keyword_off": [
+        "DELETE",
+        "INSERT",
+        "JOIN",
+        "CREATE"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "catalog",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q42",
+      "rank_name": "超級",
+      "question_no": "Q7",
+      "prompt_text": "category_master（id INTEGER 主キー、category_name TEXT）と、menu_catalog（id INTEGER 主キー、category_id INTEGER、item_name TEXT）を作ってください。menu_catalog.category_id は category_master.id を参照する外部キーにしてください。",
+      "hint_text": "FOREIGN KEY (category_id) REFERENCES category_master (id) です。PRIMARY KEY も付けます",
+      "model_sql": "CREATE TABLE category_master (\n  id INTEGER PRIMARY KEY,\n  category_name TEXT\n);\nCREATE TABLE menu_catalog (\n  id INTEGER PRIMARY KEY,\n  category_id INTEGER,\n  item_name TEXT,\n  FOREIGN KEY (category_id) REFERENCES category_master (id)\n);",
+      "tables": {},
+      "catalog_expect": {
+        "tables": [
+          {
+            "table_name": "category_master",
+            "column_name_list": [
+              "id",
+              "category_name"
+            ]
+          },
+          {
+            "table_name": "menu_catalog",
+            "column_name_list": [
+              "id",
+              "category_id",
+              "item_name"
+            ]
+          }
+        ],
+        "foreign_keys": [
+          {
+            "table_name": "menu_catalog",
+            "column_name": "category_id",
+            "referenced_table_name": "category_master"
+          }
+        ]
+      },
+      "keyword_on": [
+        "CREATE TABLE",
+        "CREATE",
+        "TABLE",
+        "INTEGER",
+        "TEXT",
+        "PRIMARY KEY",
+        "FOREIGN KEY",
+        "REFERENCES"
+      ],
+      "keyword_off": [
+        "CREATE VIEW",
+        "ALTER TABLE",
+        "JOIN",
+        "INSERT"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "catalog",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q43",
+      "rank_name": "超級",
+      "question_no": "Q8",
+      "prompt_text": "work_notes から memo_text 列を削除してください。",
+      "hint_text": "ALTER TABLE 表名 DROP COLUMN 列名 です",
+      "model_sql": "ALTER TABLE work_notes DROP COLUMN memo_text;",
+      "tables": {
+        "work_notes": {
+          "label_ja": "作業メモ",
+          "create_sql": "CREATE TABLE work_notes (id INTEGER, title TEXT, memo_text TEXT);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "title",
+              "label_ja": "題名",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "memo_text",
+              "label_ja": "メモ",
+              "value_kind": "txt"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "開店準備",
+              "席の配置を確認する"
+            ],
+            [
+              2,
+              "仕入れ",
+              "トマトを追加する"
+            ]
+          ]
+        }
+      },
+      "catalog_expect": {
+        "tables": [
+          {
+            "table_name": "work_notes",
+            "column_name_list": [
+              "id",
+              "title"
+            ]
+          }
+        ],
+        "missing_columns": [
+          {
+            "table_name": "work_notes",
+            "column_name": "memo_text"
+          }
+        ]
+      },
+      "keyword_on": [
+        "ALTER TABLE",
+        "ALTER",
+        "DROP",
+        "COLUMN",
+        "DROP COLUMN"
+      ],
+      "keyword_off": [
+        "ADD COLUMN",
+        "CREATE TABLE",
+        "DELETE",
+        "UPDATE"
+      ]
+    },
+    {
+      "judge_enabled": true,
+      "judge_mode": "result_set",
+      "operator_on": [],
+      "operator_off": [
+        "=",
+        "<>",
+        ">",
+        "<",
+        "+",
+        "-"
+      ],
+      "problem_id": "q44",
+      "rank_name": "超級",
+      "question_no": "Q9",
+      "prompt_text": "BEGIN したあと、分離レベルを READ COMMITTED にして COMMIT し、社員の名前と給与を番号順に取り出してください。",
+      "hint_text": "SET TRANSACTION ISOLATION LEVEL READ COMMITTED は BEGIN の直後に書きます。COMMIT のあとに SELECT を書くと、結果表で判定できます",
+      "model_sql": "BEGIN;\nSET TRANSACTION ISOLATION LEVEL READ COMMITTED;\nCOMMIT;\nSELECT name, salary FROM employees ORDER BY id;",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {
+              "column_name": "id",
+              "label_ja": "番号",
+              "value_kind": "num"
+            },
+            {
+              "column_name": "name",
+              "label_ja": "名前",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "department",
+              "label_ja": "部署",
+              "value_kind": "txt"
+            },
+            {
+              "column_name": "salary",
+              "label_ja": "給与（円）",
+              "value_kind": "num"
+            }
+          ],
+          "rows": [
+            [
+              1,
+              "佐藤健",
+              "開発部",
+              420000
+            ],
+            [
+              2,
+              "鈴木花",
+              "営業部",
+              380000
+            ],
+            [
+              3,
+              "高橋翔",
+              "開発部",
+              310000
+            ],
+            [
+              4,
+              "田中葵",
+              "総務部",
+              340000
+            ],
+            [
+              5,
+              "伊藤陸",
+              "開発部",
+              460000
+            ],
+            [
+              6,
+              "渡辺凛",
+              "営業部",
+              295000
+            ],
+            [
+              7,
+              "山本湊",
+              "開発部",
+              355000
+            ],
+            [
+              8,
+              "中村澪",
+              "人事部",
+              330000
+            ]
+          ]
+        }
+      },
+      "keyword_on": [
+        "BEGIN",
+        "COMMIT",
+        "ISOLATION LEVEL",
+        "READ COMMITTED",
+        "SELECT",
+        "FROM",
+        "ORDER BY"
+      ],
+      "keyword_off": [
+        "ROLLBACK",
+        "SAVEPOINT",
+        "SERIALIZABLE",
+        "JOIN"
+      ]
     }
   ]
 }

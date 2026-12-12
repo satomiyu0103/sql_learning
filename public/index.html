@@ -3,31 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>個人用 SQL 学習サイト</title>
+  <title>試して覚えるSQL</title>
   <!-- 絵柄の切り替え: python scripts/set_site_icon.py list / <絵柄名>。元画像は public/icons/ -->
   <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=20261212-worlds"></script>
 </head>
 <body>
 <!-- ================= トップ画面 ================= -->
 <div id="topView">
 <header class="top-band">
 <div class="top-inner">
-<h1>SQL学習サイト</h1>
-<p>環境構築なしで、ブラウザだけでSQLを練習できます。</p>
+<h1>試して覚えるSQL</h1>
+<p>パズルのようにスマホで学べるSQL入門サイト</p>
 </div>
 </header>
 <div class="top-inner">
 <div class="top-main">
 
 <section aria-labelledby="labTitle">
-<h2 class="top-h2" id="labTitle">問題の外で試す</h2>
+<h2 class="top-h2" id="labTitle">SQLエディタで遊ぶ</h2>
 <button type="button" class="lab-entry" id="openPlaygroundBtn">
 <span class="rank-pill-card" data-rank="自由実験">実験室</span>
 <span class="rank-name">SQL実験室</span>
-<span class="rank-meta">問題はありません。CREATE TABLE で表を作れます。作った表は、次の実行でも残ります。</span>
+<span class="rank-meta">自分で表を作って、好きな SQL を試せます。</span>
 </button>
 </section>
 
@@ -52,7 +52,7 @@
 <li>正解したら次の問題へ</li>
 </ol>
 <ul>
-<li>SQL実験室：問題と関係なく、表の作成から自由に書けます。作った表は次の実行でも残ります。</li>
+<li>SQL実験室：自分で表を作って、好きな SQL を試せます。練習用の表も選べます。</li>
 <li>キーワードカード：よく使う言葉や記号のカードです。押すとエディタに入ります。</li>
 <li>予測変換：入力の途中で候補が出ます。出ている間は ↑・↓ で選んで Tab で確定できます。Enter は改行です。</li>
 <li>「AI用に出力」：問題文・自分のSQL・実行結果をまとめてコピーします。実験室では、表の列名・型・主な制約と先頭3行も入ります。AIに貼り付けて質問するときに使えます。</li>
@@ -88,7 +88,7 @@
 <div class="acc-panel" id="accPanelAbout" role="region" aria-labelledby="accBtnAbout" hidden>
 <p>環境構築なしでSQLの練習ができる場所として作っています。パソコンやスマートフォンのブラウザだけで、書いたSQLをその場で実行して確かめられます。</p>
 <p>SQLの実行はブラウザの中で行っています（PostgreSQL をブラウザで動かす PGlite を使用）。</p>
-<p class="top-foot-note">© 個人用 SQL 学習サイト</p>
+<p class="top-foot-note">© 試して覚えるSQL</p>
 </div>
 </div>
 
@@ -101,7 +101,7 @@
 <div id="exerciseView" hidden>
 <div class="exercise-app">
 <div class="site-bar">
-<button type="button" class="site-name" id="siteNameBtn" aria-label="SQL学習サイト トップページへ戻る">SQL学習サイト</button>
+<button type="button" class="site-name" id="siteNameBtn" aria-label="試して覚えるSQL トップページへ戻る">試して覚えるSQL</button>
 </div>
 <header class="problem-bar">
 <div class="problem-main-row">
@@ -113,6 +113,11 @@
 <button type="button" class="btn-ghost" id="openProgress">進捗を表示</button>
 <button type="button" class="btn-ghost" id="aiOutput">AI用に出力</button>
 <button type="button" class="btn-ghost" id="undoPlaygroundBtn" hidden>直前の表に戻す</button>
+<label class="playground-world-load" id="playgroundWorldLoad" hidden>
+<span class="sr-only">練習用の表の種類</span>
+<select id="playgroundWorldSelect" aria-label="練習用の表の種類"></select>
+<button type="button" class="btn-ghost" id="loadPlaygroundWorldBtn">練習用の表を入れる</button>
+</label>
 <button type="button" class="btn-danger" id="resetPlaygroundBtn" hidden>表を全部消す</button>
 </div>
 </div>
@@ -236,7 +241,7 @@ aria-label="SQL入力欄" placeholder="ここにSQLを書いてください"></t
 <div class="exercise-footer-inner">
 
 <div id="exerciseAccordionMount"></div>
-<p class="copyright">© 個人用 SQL 学習サイト</p>
+<p class="copyright">© 試して覚えるSQL</p>
 </div>
 </footer>
 </div><!-- /#exerciseView -->

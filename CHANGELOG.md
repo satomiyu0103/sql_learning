@@ -6,6 +6,11 @@
 
 ### Added
 
+- デプロイ前チェック: `pre_deploy_check.py` から問題検証を実行し、`problem_id` の重複を止める
+- SQL実験室: ファミレス・電子書籍・会社の練習用表を選んで入れられる（初期は空。問題より行が多い。`playground-worlds.json`）
+- 問題集: 初級〜超級 44 問（出題順に並べ替え。既存 q1〜q5 の ID は維持）
+- 正解判定: 結果表に加え、実行後の全表（INSERT / UPDATE / DELETE）と表・VIEW・索引の定義（CREATE / ALTER）でも比べる
+
 - サイトアイコン: `public/icons/` に paper / outline / deep の3絵柄を登録し、`scripts/set_site_icon.py` で切替できる
 - favicon: タブ・ブックマーク用に DB＋パズルのサイトアイコンを追加
 - 実験室の予約語: BEGIN / COMMIT / ROLLBACK と分離レベル、ALTER の ADD COLUMN / DROP COLUMN などをチップと色分けに足した
@@ -35,6 +40,11 @@
 
 ### Changed
 
+- サイト名: 「試して覚えるSQL」。見出しの下は「パズルのようにスマホで学べるSQL入門サイト」
+- 実験室カード: 見出し「SQLエディタで遊ぶ」、説明「自分で表を作って、好きな SQL を試せます。」
+- 実験室のページ見出し: 「自由に SQL を試せます」を「SQL実験室」に戻す
+- テーブル情報: 表が無いときの案内文に左右の余白を付ける
+- JS 読み込み: `app.js` と `sql-engine.js` に `?v=20261212-worlds` を付け、ブラウザが古い判定コードを使い続けないようにする
 - 問題 Q2: カフェの `menus` を架空ファミレスの `menu_items`（分類・辛さ・ランチ限定列つき）に差し替え
 
 - 実験室ヘッダ: 「問題はありません」をやめ、バッジ「実験室」と「自由に SQL を試せます」にする

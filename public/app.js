@@ -1,10 +1,10 @@
 /**
- * 個人用 SQL 学習サイトの画面操作。
+ * 試して覚えるSQL の画面操作。
  *
  * 含まれるもの:
  * - トップ画面（ランク・問題一覧）と演習画面（表・エディタ・実行）
- * - SQL実験室（問題なし。CREATE TABLE した表は次の実行でも残る。BEGIN 失敗は自動 ROLLBACK。直前の表に戻せる）
- * - problems.json の読み込みと進捗（localStorage）
+ * - SQL実験室（CREATE TABLE した表は次の実行でも残る。練習用の世界の表を入れられる。BEGIN 失敗は自動 ROLLBACK。直前の表に戻せる）
+ * - problems.json と playground-worlds.json の読み込みと進捗（localStorage）
  * - PGlite エンジンへの実行依頼と正解判定の表示
  * - エディタの色分け・括弧・整形・入力履歴・下書き保存・行頭空白の中点・引用符囲みの付け外し・元に戻す
  * - 実験室の AI 用出力（表の列・型・制約・先頭行）
@@ -18,8 +18,9 @@
 import {
   startSqlEngine,
   getEngineStatus,
-  runSqlOnFreshTables,
-  resultsMatch,
+  runProblemSqlWithSnapshots,
+  problemJudgeModeOf,
+  judgeProblemRun,
   runPlaygroundSqlText,
   hasPlaygroundSafetySnapshot,
   restorePlaygroundLastRun,
@@ -31,7 +32,8 @@ import {
   readPlaygroundAiCatalog,
   formatWrittenSqlTypeForDisplay,
   resetPlaygroundSchema,
-} from "./sql-engine.js";
+  loadPlaygroundWorldTables,
+} from "./sql-engine.js?v=20261212-worlds";
 
 // 実験室の予約語。グループのスイッチで隠せる。予測変換は全グループを結合した順。
 const PLAYGROUND_KEYWORD_GROUP_LIST = [
@@ -380,6 +382,7 @@ let lastFocusedElement = null;
 let sqlHistoryTextList = [];
 let draftSaveTimer = null;
 let playgroundWrittenNameMap = {};
+let playgroundWorldList = [];
 let sqlUndoSnapshotList = [];
 let sqlRedoSnapshotList = [];
 let lastSqlUndoRecordAt = 0;
@@ -536,6 +539,19 @@ function collectPlaygroundColumnWords() {
 }
 
 /**
+ * 問題 JSON の tables を返す。CREATE TABLE 問など空のときは空オブジェクト。
+ *
+ * 受け取る: problemItem
+ * 返す: 表名をキーにした定義オブジェクト
+ */
+function problemTableMap(problemItem) {
+  if (!problemItem || !problemItem.tables) {
+    return {};
+  }
+  return problemItem.tables;
+}
+
+/**
  * 問題の表名と列名を、チップと予測変換用の配列にする。
  *
  * 受け取る: problemItem
@@ -543,11 +559,11 @@ function collectPlaygroundColumnWords() {
  */
 function collectColumnWords(problemItem) {
   const wordList = [];
-  const tableNameList = Object.keys(problemItem.tables);
+  const tableNameList = Object.keys(problemTableMap(problemItem));
   // 各表について、表名と列名を候補へ足す
   tableNameList.forEach((tableName) => {
     wordList.push(tableName);
-    problemItem.tables[tableName].columns.forEach((column) => {
+    problemTableMap(problemItem)[tableName].columns.forEach((column) => {
       if (wordList.indexOf(column.column_name) < 0) {
         wordList.push(column.column_name);
       }
@@ -801,8 +817,8 @@ function collectAliasDottedColumnWords(sqlText) {
   } else if (problemList.length) {
     const problemItem = currentProblem();
     if (problemItem && problemItem.tables) {
-      Object.keys(problemItem.tables).forEach((tableName) => {
-        problemItem.tables[tableName].columns.forEach((columnItem) => {
+      Object.keys(problemTableMap(problemItem)).forEach((tableName) => {
+        problemTableMap(problemItem)[tableName].columns.forEach((columnItem) => {
           columnPairList.push({
             tableName,
             columnName: columnItem.column_name,
@@ -1458,7 +1474,7 @@ function buildTableHtml(columnMetaList, rowList) {
  */
 function renderTableTabs() {
   const problemItem = currentProblem();
-  const tableNameList = Object.keys(problemItem.tables);
+  const tableNameList = Object.keys(problemTableMap(problemItem));
   const tabBoxElement = getElement("tableTabs");
   tabBoxElement.innerHTML = "";
   tableNameList.forEach((tableName) => {
@@ -1466,7 +1482,7 @@ function renderTableTabs() {
     tabButton.type = "button";
     tabButton.setAttribute("role", "tab");
     tabButton.setAttribute("aria-selected", tableName === activeTableName ? "true" : "false");
-    const labelJa = problemItem.tables[tableName].label_ja;
+    const labelJa = problemTableMap(problemItem)[tableName].label_ja;
     tabButton.textContent = tableName + "（" + labelJa + "）";
     tabButton.setAttribute("aria-label", tableName + "（" + labelJa + "）のテーブルを表示");
     tabButton.addEventListener("click", () => {
@@ -1577,7 +1593,15 @@ function withSqlTypeOnColumnMetaList(columnMetaList, columnTypeMap) {
  */
 function renderTable() {
   const problemItem = currentProblem();
-  const tableDef = problemItem.tables[activeTableName];
+  const tableMap = problemTableMap(problemItem);
+  const tableDef = tableMap[activeTableName];
+  // CREATE TABLE 問など、最初の表が無いときは空の案内を出す
+  if (!tableDef) {
+    getElement("tableScroll").innerHTML =
+      '<p class="result-empty">この問題には最初の表がありません。SQL で表を作ってください。</p>';
+    getElement("tableFoot").textContent = "";
+    return;
+  }
   const columnTypeMap = parseColumnTypeMapFromCreateSql(tableDef.create_sql || "");
   const columnMetaList = withSqlTypeOnColumnMetaList(tableDef.columns, columnTypeMap);
   getElement("tableScroll").innerHTML = buildTableHtml(columnMetaList, tableDef.rows);
@@ -2166,8 +2190,8 @@ function switchOuterTab(tabName) {
  */
 function japaneseLabelForColumn(problemItem, columnName) {
   let foundLabel = "";
-  Object.keys(problemItem.tables).forEach((tableName) => {
-    problemItem.tables[tableName].columns.forEach((column) => {
+  Object.keys(problemTableMap(problemItem)).forEach((tableName) => {
+    problemTableMap(problemItem)[tableName].columns.forEach((column) => {
       if (column.column_name === columnName) {
         foundLabel = column.label_ja;
       }
@@ -2239,19 +2263,9 @@ function renderExpected() {
     bodyElement.innerHTML = expectedHtmlCache[problemItem.problem_id];
     return;
   }
-  runSqlOnFreshTables(problemItem.tables, problemItem.model_sql)
-    .then((modelResult) => {
-      const columnMetaList = columnMetaFromResult(
-        problemItem,
-        modelResult.columnNameList,
-        modelResult.rowValueList
-      );
-      let expectedHtml = '<p class="result-meta" style="margin:0 0 10px">' + modelResult.rowValueList.length + "行</p>";
-      if (modelResult.columnNameList.length) {
-        expectedHtml += buildTableHtml(columnMetaList, modelResult.rowValueList);
-      } else {
-        expectedHtml += '<p class="result-empty">結果の行はありませんでした。</p>';
-      }
+  runProblemSqlWithSnapshots(problemTableMap(problemItem), problemItem.model_sql)
+    .then((modelSnapshot) => {
+      const expectedHtml = buildExpectedHtmlFromSnapshot(problemItem, modelSnapshot);
       expectedHtmlCache[problemItem.problem_id] = expectedHtml;
       if (currentProblem().problem_id === problemItem.problem_id) {
         bodyElement.innerHTML = expectedHtml;
@@ -2261,6 +2275,140 @@ function renderExpected() {
       bodyElement.innerHTML =
         '<p class="result-empty">' + escapeHtml(String(runError.message || runError)) + "</p>";
     });
+}
+
+/**
+ * 想定結果タブ用の HTML を、判定方式に合わせて作る。
+ *
+ * 受け取る: problemItem、modelSnapshot
+ * 返す: HTML 文字列
+ * 処理の流れ:
+ * 1. table_state なら実行後の全表を出す
+ * 2. catalog なら表・VIEW・索引の定義を出す（結果表があれば続ける）
+ * 3. それ以外は今までの結果表を出す
+ */
+function buildExpectedHtmlFromSnapshot(problemItem, modelSnapshot) {
+  const judgeMode = problemJudgeModeOf(problemItem);
+  // INSERT / UPDATE / DELETE は結果表が空になりやすいので、実行後の全表を見せる
+  if (judgeMode === "table_state") {
+    return buildTableStateExpectedHtml(problemItem, modelSnapshot.tableStateMap);
+  }
+  // CREATE / ALTER は定義の一覧を見せる
+  if (judgeMode === "catalog") {
+    let catalogHtml = buildCatalogExpectedHtml(modelSnapshot.catalogSnapshot);
+    if ((modelSnapshot.columnNameList || []).length) {
+      catalogHtml += buildResultSetExpectedHtml(
+        problemItem,
+        modelSnapshot.columnNameList,
+        modelSnapshot.rowValueList
+      );
+    }
+    return catalogHtml;
+  }
+  return buildResultSetExpectedHtml(
+    problemItem,
+    modelSnapshot.columnNameList,
+    modelSnapshot.rowValueList
+  );
+}
+
+/**
+ * 結果表の想定 HTML を作る。
+ *
+ * 受け取る: problemItem、columnNameList、rowValueList
+ * 返す: HTML 文字列
+ */
+function buildResultSetExpectedHtml(problemItem, columnNameList, rowValueList) {
+  const safeColumnList = columnNameList || [];
+  const safeRowList = rowValueList || [];
+  const columnMetaList = columnMetaFromResult(problemItem, safeColumnList, safeRowList);
+  let expectedHtml = '<p class="result-meta" style="margin:0 0 10px">' + safeRowList.length + "行</p>";
+  if (safeColumnList.length) {
+    expectedHtml += buildTableHtml(columnMetaList, safeRowList);
+  } else {
+    expectedHtml += '<p class="result-empty">結果の行はありませんでした。</p>';
+  }
+  return expectedHtml;
+}
+
+/**
+ * 実行後の全表を、想定結果として並べる。
+ *
+ * 受け取る: problemItem、tableStateMap
+ * 返す: HTML 文字列
+ */
+function buildTableStateExpectedHtml(problemItem, tableStateMap) {
+  const tableNameList = Object.keys(tableStateMap || {}).sort();
+  let expectedHtml = '<p class="result-meta" style="margin:0 0 10px">実行後の表</p>';
+  // 表が1つも無いときは空の案内だけ出す
+  if (!tableNameList.length) {
+    expectedHtml += '<p class="result-empty">表はありませんでした。</p>';
+    return expectedHtml;
+  }
+  // 各表について見出しと中身の表を足す
+  tableNameList.forEach((tableName) => {
+    const tableState = tableStateMap[tableName];
+    expectedHtml += "<h3>" + escapeHtml(tableName) + "</h3>";
+    expectedHtml += buildResultSetExpectedHtml(
+      problemItem,
+      tableState.columnNameList,
+      tableState.rowValueList
+    );
+  });
+  return expectedHtml;
+}
+
+/**
+ * 表・VIEW・索引・外部キーの定義を、想定結果として並べる。
+ *
+ * 受け取る: catalogSnapshot
+ * 返す: HTML 文字列
+ */
+function buildCatalogExpectedHtml(catalogSnapshot) {
+  const objectList = (catalogSnapshot && catalogSnapshot.objectList) || [];
+  const columnList = (catalogSnapshot && catalogSnapshot.columnList) || [];
+  const indexList = (catalogSnapshot && catalogSnapshot.indexList) || [];
+  const foreignKeyList = (catalogSnapshot && catalogSnapshot.foreignKeyList) || [];
+  let expectedHtml = '<p class="result-meta" style="margin:0 0 10px">実行後の定義</p>';
+  // 各表・VIEW について列名と型を1行で出す
+  objectList.forEach((objectItem) => {
+    const kindLabel = objectItem.objectKind === "view" ? "VIEW" : "表";
+    const objectColumnList = columnList.filter(
+      (columnItem) => columnItem.objectName === objectItem.objectName
+    );
+    const columnText = objectColumnList
+      .map((columnItem) => columnItem.columnName + " " + columnItem.typeName)
+      .join(", ");
+    expectedHtml +=
+      "<p>" +
+      escapeHtml(kindLabel) +
+      " " +
+      escapeHtml(objectItem.objectName) +
+      "（" +
+      escapeHtml(columnText) +
+      "）</p>";
+  });
+  // 各索引を1行で出す
+  indexList.forEach((indexItem) => {
+    expectedHtml +=
+      "<p>索引 " +
+      escapeHtml(indexItem.indexName) +
+      "（" +
+      escapeHtml(indexItem.tableName) +
+      "）</p>";
+  });
+  // 各外部キーを1行で出す
+  foreignKeyList.forEach((foreignKeyItem) => {
+    expectedHtml +=
+      "<p>外部キー " +
+      escapeHtml(foreignKeyItem.tableName) +
+      "." +
+      escapeHtml(foreignKeyItem.columnName) +
+      " → " +
+      escapeHtml(foreignKeyItem.referencedTableName) +
+      "</p>";
+  });
+  return expectedHtml;
 }
 
 /**
@@ -2535,8 +2683,8 @@ async function copyAiPrompt(buttonElement) {
     partList.push("参考にする本の章: 第" + problemItem.chapter_number + "章");
   }
   partList.push("");
-  Object.keys(problemItem.tables).forEach((tableName) => {
-    const tableDef = problemItem.tables[tableName];
+  Object.keys(problemTableMap(problemItem)).forEach((tableName) => {
+    const tableDef = problemTableMap(problemItem)[tableName];
     partList.push(tableDef.create_sql);
     tableDef.rows.forEach((rowValues) => {
       const valueSql = rowValues
@@ -2630,10 +2778,15 @@ function applyPlaygroundChrome(isOn) {
   getElement("hintToggle").hidden = isOn;
   getElement("openProgress").hidden = isOn;
   getElement("resetPlaygroundBtn").hidden = !isOn;
+  const worldLoadElement = getElement("playgroundWorldLoad");
+  // 世界データが読めていて実験室のときだけ、表を入れる選択を出す
+  if (worldLoadElement) {
+    worldLoadElement.hidden = !isOn || playgroundWorldList.length === 0;
+  }
   syncPlaygroundSafetyButtons();
   getElement("outerTabExpected").hidden = isOn;
   getElement("levelBadge").hidden = false;
-  // 実験室ではヒント・想定結果・進捗をしまい、表を消すボタンだけ出す
+  // 実験室ではヒント・想定結果・進捗をしまい、練習用の表と消すボタンを出す
   if (isOn) {
     getElement("hintRow").hidden = true;
     getElement("levelBadge").textContent = "実験室";
@@ -2680,7 +2833,7 @@ async function renderPlaygroundTables() {
   if (!playgroundObjectList.length) {
     activePlaygroundTableName = null;
     scrollElement.innerHTML =
-      '<p class="result-empty">まだ表も VIEW もありません。エディタに CREATE TABLE または CREATE VIEW を書いて「実行」してください。作った表と VIEW は次の実行でも残ります。</p>';
+      '<p class="result-empty">まだ表も VIEW もありません。上の「練習用の表を入れる」で問題と同じ形の表を入れるか、エディタに CREATE TABLE または CREATE VIEW を書いて「実行」してください。</p>';
     footElement.textContent = "表・VIEW 0 件";
     renderKeywords();
     return;
@@ -2769,6 +2922,88 @@ async function renderPlaygroundTables() {
 }
 
 /**
+ * 練習用の世界の選択肢を select に並べる。
+ *
+ * 受け取る: なし
+ * 返す: なし
+ */
+function fillPlaygroundWorldSelect() {
+  const selectElement = getElement("playgroundWorldSelect");
+  // 選択欄が無いときは描画しない
+  if (!selectElement) {
+    return;
+  }
+  while (selectElement.firstChild) {
+    // 古い選択肢を消してから、いまの世界リストを並べる
+    selectElement.removeChild(selectElement.firstChild);
+  }
+  playgroundWorldList.forEach((worldItem) => {
+    // 各世界を選択肢の1行にする
+    const optionElement = document.createElement("option");
+    optionElement.value = worldItem.world_id;
+    optionElement.textContent = worldItem.label_ja;
+    selectElement.appendChild(optionElement);
+  });
+}
+
+/**
+ * 実験室用の世界 JSON を読む。
+ *
+ * 受け取る: なし
+ * 返す: なし（async）
+ */
+async function loadPlaygroundWorldFile() {
+  try {
+    const response = await fetch("playground-worlds.json");
+    // ファイルが無い・壊れているときは選択 UI を出さない
+    if (!response.ok) {
+      playgroundWorldList = [];
+      return;
+    }
+    const worldFile = await response.json();
+    playgroundWorldList = Array.isArray(worldFile.worlds) ? worldFile.worlds : [];
+  } catch (worldLoadError) {
+    playgroundWorldList = [];
+  }
+  fillPlaygroundWorldSelect();
+}
+
+/**
+ * 選んだ世界の表を実験室へ入れる。
+ *
+ * 受け取る: なし
+ * 返す: なし（async）
+ */
+async function loadSelectedPlaygroundWorld() {
+  const selectElement = getElement("playgroundWorldSelect");
+  const selectedWorldId = selectElement ? selectElement.value : "";
+  let selectedWorld = null;
+  playgroundWorldList.forEach((worldItem) => {
+    // 選んだ world_id と一致する世界だけ採用する
+    if (worldItem.world_id === selectedWorldId) {
+      selectedWorld = worldItem;
+    }
+  });
+  // 世界が選べていないときは入れない
+  if (!selectedWorld || !selectedWorld.tables) {
+    getElement("liveRegion").textContent = "入れる表の種類を選んでください。";
+    return;
+  }
+  try {
+    // 成功 → 左のテーブル情報を描き直す / 失敗 → 理由を読み上げる
+    await loadPlaygroundWorldTables(selectedWorld.tables);
+    lastRunSnapshot = null;
+    renderResultEmpty();
+    await renderPlaygroundTables();
+    syncPlaygroundSafetyButtons();
+    getElement("liveRegion").textContent = selectedWorld.label_ja + "の表を入れました。";
+    switchOuterTab("table");
+  } catch (loadWorldError) {
+    getElement("liveRegion").textContent = String(loadWorldError.message || loadWorldError);
+  }
+}
+
+/**
  * 実験室画面を開く。
  *
  * 受け取る: なし
@@ -2776,7 +3011,7 @@ async function renderPlaygroundTables() {
  */
 function showPlayground() {
   applyPlaygroundChrome(true);
-  getElement("problemText").textContent = "自由に SQL を試せます";
+  getElement("problemText").textContent = "SQL実験室";
   sqlInputElement().placeholder =
     "例: CREATE TABLE menus (id INTEGER, name TEXT, price INTEGER);";
   lastRunSnapshot = null;
@@ -2788,6 +3023,25 @@ function showPlayground() {
   renderPlaygroundTables();
   renderExpected();
   sqlInputElement().focus();
+}
+
+/**
+ * 判定結果の横に出す短い説明文を作る。
+ *
+ * 受け取る: judgeMode、resultRowCount、elapsedSec、isCorrect
+ * 返す: 表示用の文字列
+ */
+function verdictMetaLabel(judgeMode, resultRowCount, elapsedSec, isCorrect) {
+  const timeText = "実行時間 " + elapsedSec + "秒";
+  // 表の中身で判定する問は、結果表の行数より「表の状態」を先に書く
+  if (judgeMode === "table_state") {
+    return isCorrect ? "表の中身が想定どおりです ・ " + timeText : timeText;
+  }
+  // 定義で判定する問は、CREATE / ALTER の結果として書く
+  if (judgeMode === "catalog") {
+    return isCorrect ? "定義が想定どおりです ・ " + timeText : timeText;
+  }
+  return resultRowCount + "行取得 ・ " + timeText;
 }
 
 /**
@@ -2812,7 +3066,7 @@ function renderProblem() {
   const hintToggle = getElement("hintToggle");
   hintToggle.setAttribute("aria-expanded", "false");
   hintToggle.textContent = "💡 ヒントを見る";
-  activeTableName = Object.keys(problemItem.tables)[0];
+  activeTableName = Object.keys(problemTableMap(problemItem))[0];
   renderTableTabs();
   renderTable();
   renderKeywords();
@@ -2956,9 +3210,9 @@ async function runUserSql() {
   }
   const problemItem = currentProblem();
   const startedAt = performance.now();
-  let userResult;
+  let userSnapshot;
   try {
-    userResult = await runSqlOnFreshTables(problemItem.tables, sqlText);
+    userSnapshot = await runProblemSqlWithSnapshots(problemTableMap(problemItem), sqlText);
   } catch (runError) {
     const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(2);
     lastRunSnapshot = { kind: "error", message: String(runError.message || runError), elapsedSec };
@@ -2980,8 +3234,11 @@ async function runUserSql() {
   let isCorrect = false;
   if (problemItem.judge_enabled) {
     try {
-      const modelResult = await runSqlOnFreshTables(problemItem.tables, problemItem.model_sql);
-      isCorrect = resultsMatch(userResult, modelResult, problemItem.model_sql);
+      const modelSnapshot = await runProblemSqlWithSnapshots(
+        problemTableMap(problemItem),
+        problemItem.model_sql
+      );
+      isCorrect = judgeProblemRun(problemItem, userSnapshot, modelSnapshot);
     } catch (modelError) {
       isCorrect = false;
     }
@@ -2989,8 +3246,8 @@ async function runUserSql() {
   const runKind = problemItem.judge_enabled ? (isCorrect ? "ok" : "wrong") : "sandbox";
   lastRunSnapshot = {
     kind: runKind,
-    columnNameList: userResult.columnNameList,
-    rowValueList: userResult.rowValueList,
+    columnNameList: userSnapshot.columnNameList,
+    rowValueList: userSnapshot.rowValueList,
     elapsedSec,
   };
   rememberSqlHistory(sqlText);
@@ -2999,38 +3256,39 @@ async function runUserSql() {
   }
   const columnMetaList = columnMetaFromResult(
     problemItem,
-    userResult.columnNameList,
-    userResult.rowValueList
+    userSnapshot.columnNameList,
+    userSnapshot.rowValueList
   );
+  const judgeMode = problemJudgeModeOf(problemItem);
+  const resultRowCount = userSnapshot.rowValueList.length;
+  const verdictMetaText = verdictMetaLabel(judgeMode, resultRowCount, elapsedSec, isCorrect);
   let resultHtml = '<div class="verdict">';
   if (!problemItem.judge_enabled) {
     resultHtml +=
       '<span class="badge-ok">実行しました</span><span class="result-meta">' +
-      userResult.rowValueList.length +
+      resultRowCount +
       "行 ・ 実行時間 " +
       elapsedSec +
       "秒（判定なし・表は次の実行で初期化されます）</span>";
   } else if (isCorrect) {
     resultHtml +=
-      '<span class="badge-ok">正解！</span><span class="result-meta">' +
-      userResult.rowValueList.length +
-      "行取得 ・ 実行時間 " +
-      elapsedSec +
-      "秒</span>";
+      '<span class="badge-ok">正解！</span><span class="result-meta">' + verdictMetaText + "</span>";
   } else {
     resultHtml +=
       '<span class="badge-ng">想定結果と違います</span><button type="button" class="btn-action btn-ai" id="aiHintBtn">🤖 AIにヒントをもらう</button><span class="result-meta">' +
-      userResult.rowValueList.length +
-      "行取得 ・ 実行時間 " +
-      elapsedSec +
-      "秒</span>";
+      verdictMetaText +
+      "</span>";
   }
   resultHtml += "</div>";
-  if (userResult.columnNameList.length) {
+  if (userSnapshot.columnNameList.length) {
     resultHtml +=
       '<div class="table-scroll">' +
-      buildTableHtml(columnMetaList, userResult.rowValueList) +
+      buildTableHtml(columnMetaList, userSnapshot.rowValueList) +
       "</div>";
+  } else if (judgeMode === "table_state") {
+    resultHtml += buildTableStateExpectedHtml(problemItem, userSnapshot.tableStateMap);
+  } else if (judgeMode === "catalog") {
+    resultHtml += buildCatalogExpectedHtml(userSnapshot.catalogSnapshot);
   } else {
     resultHtml += '<p class="result-empty">結果の行はありませんでした。</p>';
   }
@@ -3050,10 +3308,10 @@ async function runUserSql() {
   bodyElement.innerHTML = resultHtml;
   if (!problemItem.judge_enabled) {
     getElement("liveRegion").textContent =
-      "実行しました。" + userResult.rowValueList.length + "行です。表は次の実行で初期化されます。";
+      "実行しました。" + resultRowCount + "行です。表は次の実行で初期化されます。";
   } else {
     getElement("liveRegion").textContent = isCorrect
-      ? "正解です。" + userResult.rowValueList.length + "行取得しました。"
+      ? "正解です。" + verdictMetaText
       : "想定結果と違います。もう一度見直してください。";
   }
   bindAnswerToggle();
@@ -3209,7 +3467,7 @@ function renderTopProblemList() {
       escapeHtml(problemItem.prompt_text) +
       '</span><span class="p-sub">' +
       chapterLabel +
-      Object.keys(problemItem.tables).join(" ＋ ") +
+      Object.keys(problemTableMap(problemItem)).join(" ＋ ") +
       (isDone ? " ・ 解けました" : "") +
       "</span></span>";
     problemButton.addEventListener("click", () => {
@@ -3322,7 +3580,7 @@ function renderProgressList() {
             "：" +
             escapeHtml(problemItem.prompt_text) +
             '</span><span class="p-sub">' +
-            Object.keys(problemItem.tables).join(" ＋ ") +
+            Object.keys(problemTableMap(problemItem)).join(" ＋ ") +
             (problemIndex === currentProblemIndex ? " ・ 解いている問題" : "") +
             "</span></span>";
           itemButton.addEventListener("click", () => {
@@ -3988,6 +4246,9 @@ function bindUiEvents() {
       getElement("liveRegion").textContent = String(restoreError.message || restoreError);
     }
   });
+  getElement("loadPlaygroundWorldBtn").addEventListener("click", () => {
+    loadSelectedPlaygroundWorld();
+  });
   getElement("resetPlaygroundBtn").addEventListener("click", async () => {
     const willClear = window.confirm("実験室の表を全部消します。元に戻せません。");
     // やめるを押したときは何もしない
@@ -4364,6 +4625,7 @@ async function startApp() {
   if (Array.isArray(problemFile.rank_order) && problemFile.rank_order.length) {
     rankNameList = problemFile.rank_order;
   }
+  await loadPlaygroundWorldFile();
   bindUiEvents();
   syncLineNumbers();
   renderProblem();

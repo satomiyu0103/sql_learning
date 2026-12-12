@@ -1,0 +1,229 @@
+{
+  "worlds": [
+    {
+      "world_id": "famiresu",
+      "label_ja": "ファミレス",
+      "tables": {
+        "menu_items": {
+          "label_ja": "メニュー品目",
+          "create_sql": "CREATE TABLE menu_items (id INTEGER, name TEXT, category TEXT, price INTEGER, spicy_level INTEGER, lunch_only INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "商品名", "value_kind": "txt"},
+            {"column_name": "category", "label_ja": "分類", "value_kind": "txt"},
+            {"column_name": "price", "label_ja": "価格（円）", "value_kind": "num"},
+            {"column_name": "spicy_level", "label_ja": "辛さ", "value_kind": "num"},
+            {"column_name": "lunch_only", "label_ja": "ランチ限定", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "チーズハンバーグ", "ハンバーグ", 1080, 1, null],
+            [2, "ハンバーグ定食", "ハンバーグ", 980, 0, null],
+            [3, "日替わりランチ", "ランチ", 850, 0, 1],
+            [4, "ナポリタン", "パスタ", 750, 0, null],
+            [5, "チョコケーキ", "デザート", 600, 0, null],
+            [6, "お子様プレート", "お子様", 550, 0, null],
+            [7, "メロンソーダ", "ドリンク", 420, 0, null],
+            [8, "ブレンドコーヒー", "ドリンク", 380, 0, null],
+            [9, "和風ハンバーグ", "ハンバーグ", 1120, 0, null],
+            [10, "デミグラスハンバーグ", "ハンバーグ", 1180, 1, null],
+            [11, "ミートソース", "パスタ", 780, 0, null],
+            [12, "ペペロンチーノ", "パスタ", 720, 2, null],
+            [13, "カルボナーラ", "パスタ", 890, 0, null],
+            [14, "お子様カレー", "お子様", 580, 0, null],
+            [15, "お子様うどん", "お子様", 520, 0, null],
+            [16, "ランチサラダ", "ランチ", 690, 0, 1],
+            [17, "週替わりパスタランチ", "ランチ", 920, 0, 1],
+            [18, "プリンアラモード", "デザート", 540, 0, null],
+            [19, "抹茶アイス", "デザート", 480, 0, null],
+            [20, "ホットケーキ", "デザート", 650, 0, null],
+            [21, "オレンジジュース", "ドリンク", 400, 0, null],
+            [22, "アイスティー", "ドリンク", 360, 0, null],
+            [23, "コーラ", "ドリンク", 340, 0, null],
+            [24, "ミルク", "ドリンク", 300, 0, null]
+          ]
+        },
+        "dining_tables": {
+          "label_ja": "席",
+          "create_sql": "CREATE TABLE dining_tables (id INTEGER, table_label TEXT);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "table_label", "label_ja": "席の名前", "value_kind": "txt"}
+          ],
+          "rows": [
+            [1, "窓際1"],
+            [2, "窓際2"],
+            [3, "カウンター1"],
+            [4, "お子様席"],
+            [5, "窓際3"],
+            [6, "カウンター2"],
+            [7, "カウンター3"],
+            [8, "個室1"],
+            [9, "個室2"],
+            [10, "テラス1"],
+            [11, "テラス2"],
+            [12, "ソファ席"]
+          ]
+        },
+        "order_lines": {
+          "label_ja": "注文明細",
+          "create_sql": "CREATE TABLE order_lines (id INTEGER, table_id INTEGER, item_id INTEGER, quantity INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "table_id", "label_ja": "席番号", "value_kind": "num"},
+            {"column_name": "item_id", "label_ja": "商品番号", "value_kind": "num"},
+            {"column_name": "quantity", "label_ja": "数量", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, 1, 1, 2],
+            [2, 1, 4, 1],
+            [3, 2, 7, 1],
+            [4, 3, 2, 1],
+            [5, 2, 1, 1],
+            [6, 5, 10, 1],
+            [7, 5, 21, 2],
+            [8, 6, 11, 1],
+            [9, 6, 8, 1],
+            [10, 7, 13, 2],
+            [11, 9, 6, 1],
+            [12, 9, 24, 1],
+            [13, 10, 16, 1],
+            [14, 10, 22, 1],
+            [15, 11, 18, 1],
+            [16, 3, 23, 1],
+            [17, 1, 19, 1],
+            [18, 7, 12, 1]
+          ]
+        }
+      }
+    },
+    {
+      "world_id": "ebooks",
+      "label_ja": "電子書籍",
+      "tables": {
+        "books": {
+          "label_ja": "書籍",
+          "create_sql": "CREATE TABLE books (id INTEGER, name TEXT, release_year INTEGER, total_page INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "書名", "value_kind": "txt"},
+            {"column_name": "release_year", "label_ja": "出版年", "value_kind": "num"},
+            {"column_name": "total_page", "label_ja": "総ページ数", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "SQL入門ガイド", 2021, 240],
+            [2, "きほんのDB", null, 198],
+            [3, "データ設計の教科書", 2020, 312],
+            [4, "図解リレーショナル", null, 156],
+            [5, "実践データベース", 2022, 210],
+            [6, "はじめてのSQL", 2019, 180],
+            [7, "データ分析入門", 2023, 267],
+            [8, "Webアプリの仕組み", 2018, 230],
+            [9, "テスト設計入門", 2021, 190],
+            [10, "業務システム入門", 2017, 275],
+            [11, "クラウド活用ガイド", 2024, 205],
+            [12, "情報セキュリティ入門", 2020, 260],
+            [13, "表計算からはじめるデータ", 2022, 188],
+            [14, "クエリの書き方ノート", null, 142],
+            [15, "索引のきほん", 2021, 164],
+            [16, "トランザクション入門", 2023, 221],
+            [17, "VIEWの使い方", 2019, 130],
+            [18, "JOINの練習帳", 2024, 176],
+            [19, "NULLとのつきあい方", null, 118],
+            [20, "集計関数ハンドブック", 2020, 154],
+            [21, "型と制約の話", 2022, 201],
+            [22, "小さなデータベース", 2018, 248],
+            [23, "データの直し方", 2021, 167],
+            [24, "問い合わせの順序", 2023, 139]
+          ]
+        },
+        "authors": {
+          "label_ja": "著者",
+          "create_sql": "CREATE TABLE authors (id INTEGER, author_name TEXT, birth_year INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "author_name", "label_ja": "著者名", "value_kind": "txt"},
+            {"column_name": "birth_year", "label_ja": "生年", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "青木直", 1980],
+            [2, "村上遥", 1975],
+            [3, "小林海", 1990],
+            [4, "加藤葉", 1988],
+            [5, "森川朔", 1972],
+            [6, "石田灯", 1993],
+            [7, "藤井凪", 1985],
+            [8, "岡本栞", 1978],
+            [9, "中島碧", 1991],
+            [10, "原田慎", 1969],
+            [11, "松尾結", 1986],
+            [12, "井上航", 1994]
+          ]
+        }
+      }
+    },
+    {
+      "world_id": "company",
+      "label_ja": "会社",
+      "tables": {
+        "employees": {
+          "label_ja": "社員",
+          "create_sql": "CREATE TABLE employees (id INTEGER, name TEXT, department TEXT, salary INTEGER);",
+          "columns": [
+            {"column_name": "id", "label_ja": "番号", "value_kind": "num"},
+            {"column_name": "name", "label_ja": "名前", "value_kind": "txt"},
+            {"column_name": "department", "label_ja": "部署", "value_kind": "txt"},
+            {"column_name": "salary", "label_ja": "給与（円）", "value_kind": "num"}
+          ],
+          "rows": [
+            [1, "佐藤健", "開発部", 420000],
+            [2, "鈴木花", "営業部", 380000],
+            [3, "高橋翔", "開発部", 310000],
+            [4, "田中葵", "総務部", 340000],
+            [5, "伊藤陸", "開発部", 460000],
+            [6, "渡辺凛", "営業部", 295000],
+            [7, "山本湊", "開発部", 355000],
+            [8, "中村澪", "人事部", 330000],
+            [9, "小林楓", "開発部", 390000],
+            [10, "加藤陽", "営業部", 360000],
+            [11, "吉田凪", "総務部", 325000],
+            [12, "山田杏", "人事部", 345000],
+            [13, "佐々木碧", "開発部", 410000],
+            [14, "松本蓮", "営業部", 305000],
+            [15, "井上朔", "開発部", 370000],
+            [16, "木村葉", "総務部", 318000],
+            [17, "林蒼", "人事部", 352000],
+            [18, "斎藤響", "開発部", 445000],
+            [19, "清水詩", "営業部", 328000],
+            [20, "山口守", "総務部", 336000],
+            [21, "阿部遥", "開発部", 365000],
+            [22, "森本結", "営業部", 298000],
+            [23, "池田航", "人事部", 348000],
+            [24, "橋本灯", "開発部", 402000]
+          ]
+        },
+        "assignments": {
+          "label_ja": "配属",
+          "create_sql": "CREATE TABLE assignments (employee_id INTEGER, project_name TEXT);",
+          "columns": [
+            {"column_name": "employee_id", "label_ja": "社員番号", "value_kind": "num"},
+            {"column_name": "project_name", "label_ja": "案件名", "value_kind": "txt"}
+          ],
+          "rows": [
+            [1, "在庫アプリ"],
+            [3, "在庫アプリ"],
+            [5, "採用サイト"],
+            [7, "採用サイト"],
+            [9, "勤怠ツール"],
+            [13, "勤怠ツール"],
+            [15, "在庫アプリ"],
+            [18, "採用サイト"],
+            [21, "社内ポータル"],
+            [24, "社内ポータル"],
+            [11, "勤怠ツール"],
+            [17, "社内ポータル"]
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -4,8 +4,8 @@
  * 含まれるもの:
  * - 共有エンジンの起動と、問題実行ごとの public スキーマ初期化
  * - 問題 JSON の CREATE / INSERT 適用
- * - 利用者 SQL の実行と、模範解答との結果比較
- * - SQL実験室用の playground スキーマ（作った表は次の実行でも残る）
+ * - 利用者 SQL の実行と、模範解答との比較（結果表 / 実行後の全表 / 表・VIEW・索引の定義）
+ * - SQL実験室用の playground スキーマ（作った表は次の実行でも残る。練習用の世界の表を入れられる）
  * - 実験室の BEGIN 失敗時の自動 ROLLBACK と、実行前スナップショットからの復元
  * - 実験室の列名とデータ型の対応（information_schema）
  * - 実験室の表・VIEW 一覧と、索引が付いている列の対応
@@ -294,6 +294,42 @@ export async function ensurePlaygroundSchema() {
     "CREATE SCHEMA IF NOT EXISTS " + PLAYGROUND_SCHEMA_NAME + "; SET search_path TO " + PLAYGROUND_SCHEMA_NAME + ";"
   );
   return database;
+}
+
+// 世界 JSON の表名は英数字と _ だけ許可する（DROP / CREATE にそのまま載せるため）
+const PLAYGROUND_TABLE_NAME_RE = /^[a-z_][a-z0-9_]*$/i;
+
+/**
+ * 実験室へ、選んだ世界の表を入れる。同じ名前の表だけ作り直す。
+ *
+ * 受け取る: tableMap（世界 JSON の tables）
+ * 返す: なし
+ * 処理の流れ:
+ * 1. 実験室スキーマを用意し、途中のトランザクションを閉じる
+ * 2. いまの表を「直前の表に戻す」用にコピーする
+ * 3. 世界の表を後ろから DROP する（注文明細など、先に消す必要がある表から）
+ * 4. CREATE と INSERT で入れ直す
+ */
+export async function loadPlaygroundWorldTables(tableMap) {
+  const safeTableMap = tableMap || {};
+  const tableNameList = Object.keys(safeTableMap);
+  const database = await ensurePlaygroundSchema();
+  await forceRollbackPlaygroundTransaction(database);
+  try {
+    await snapshotPlaygroundToSafety(database);
+  } catch (snapshotError) {
+    playgroundSafetySnapshotReady = false;
+  }
+  // 子の表（後ろに書いたもの）から消す。CREATE は親から行う
+  for (let tableIndex = tableNameList.length - 1; tableIndex >= 0; tableIndex -= 1) {
+    const tableName = tableNameList[tableIndex];
+    // 表名に記号が入っていると DROP 文が壊れるので中止する
+    if (!PLAYGROUND_TABLE_NAME_RE.test(tableName)) {
+      throw new Error("表の名前が使えないので、練習用の表を入れられませんでした。");
+    }
+    await database.exec("DROP TABLE IF EXISTS " + tableName + " CASCADE;");
+  }
+  await applyTableDefinitions(database, safeTableMap);
 }
 
 /**
@@ -848,11 +884,12 @@ export async function readPlaygroundAiCatalog() {
  * 2. 各行をプレースホルダ付き INSERT で入れる（値はパラメータ。SQL 文字列に埋め込まない）
  */
 export async function applyTableDefinitions(database, tableMap) {
-  const tableNameList = Object.keys(tableMap);
+  const safeTableMap = tableMap || {};
+  const tableNameList = Object.keys(safeTableMap);
   // 各表について CREATE してから行を入れる
   for (let tableIndex = 0; tableIndex < tableNameList.length; tableIndex += 1) {
     const tableName = tableNameList[tableIndex];
-    const tableDef = tableMap[tableName];
+    const tableDef = safeTableMap[tableName];
     await database.exec(tableDef.create_sql);
     const columnNameList = tableDef.columns.map((column) => column.column_name);
     const rowList = tableDef.rows || [];
@@ -947,8 +984,496 @@ export async function runSqlText(database, sqlText) {
  */
 export async function runSqlOnFreshTables(tableMap, sqlText) {
   const database = await resetDatabase();
-  await applyTableDefinitions(database, tableMap);
+  await applyTableDefinitions(database, tableMap || {});
   return runSqlText(database, sqlText);
+}
+
+/**
+ * public スキーマにある実表の名前一覧を取る（VIEW は除く）。
+ *
+ * 受け取る: database
+ * 返す: 表名の配列（小文字）
+ */
+async function listPublicBaseTableNameList(database) {
+  const queryResult = await database.query(
+    "SELECT table_name FROM information_schema.tables " +
+      "WHERE table_schema = 'public' AND table_type = 'BASE TABLE' " +
+      "ORDER BY table_name"
+  );
+  const tableNameList = [];
+  const rowObjectList = queryResult.rows || [];
+  // 各行の表名を小文字にして配列へ入れる
+  rowObjectList.forEach((rowObject) => {
+    tableNameList.push(String(rowObject.table_name).toLowerCase());
+  });
+  return tableNameList;
+}
+
+/**
+ * 実行後の全表の中身を取る。INSERT / UPDATE / DELETE の判定用。
+ *
+ * 受け取る: database
+ * 返す: { 表名: { columnNameList, rowValueList } }
+ * 処理の流れ:
+ * 1. public の実表名を取る
+ * 2. 各表を SELECT * する
+ * 3. 行は並べ替えてから返す（先頭列の順で揃え、判定で行順を問わない）
+ */
+export async function readPublicTableStateMap(database) {
+  const tableNameList = await listPublicBaseTableNameList(database);
+  const tableStateMap = {};
+  // 各表について全行を読み、比較用に並べ替える
+  for (let tableIndex = 0; tableIndex < tableNameList.length; tableIndex += 1) {
+    const tableName = tableNameList[tableIndex];
+    const quotedName = quoteSafeTableName(tableName);
+    const queryResult = await database.query("SELECT * FROM " + quotedName);
+    const flattened = flattenQueryResult(queryResult);
+    const normalizedRowList = (flattened.rowValueList || []).map((rowValues) =>
+      rowValues.map(normalizeCellValue)
+    );
+    tableStateMap[tableName] = {
+      columnNameList: (flattened.columnNameList || []).map((columnName) =>
+        String(columnName).toLowerCase()
+      ),
+      rowValueList: sortRowValueList(normalizedRowList),
+    };
+  }
+  return tableStateMap;
+}
+
+/**
+ * 行の配列を、セルの文字列化キーで並べ替える。
+ *
+ * 受け取る: rowValueList
+ * 返す: 並べ替えた新しい配列
+ */
+function sortRowValueList(rowValueList) {
+  return rowValueList.slice().sort((leftRow, rightRow) => {
+    const leftKey = rowSortKey(leftRow);
+    const rightKey = rowSortKey(rightRow);
+    if (leftKey < rightKey) {
+      return -1;
+    }
+    if (leftKey > rightKey) {
+      return 1;
+    }
+    return 0;
+  });
+}
+
+/**
+ * public スキーマの表・VIEW・列・索引・外部キーを取る。CREATE / ALTER の判定用。
+ *
+ * 受け取る: database
+ * 返す: { objectList, columnList, indexList, foreignKeyList, viewResultList }
+ * 処理の流れ:
+ * 1. information_schema から表と VIEW、列を読む
+ * 2. pg_indexes から索引名を読む
+ * 3. 外部キーは information_schema から読む（失敗したら空）
+ * 4. 各 VIEW の SELECT * 結果も覚える
+ */
+export async function readPublicCatalogSnapshot(database) {
+  const objectQuery = await database.query(
+    "SELECT table_name, table_type FROM information_schema.tables " +
+      "WHERE table_schema = 'public' AND table_type IN ('BASE TABLE', 'VIEW') " +
+      "ORDER BY table_name"
+  );
+  const objectList = [];
+  const objectRowList = objectQuery.rows || [];
+  // 各オブジェクトを table / view に直して覚える
+  objectRowList.forEach((rowObject) => {
+    objectList.push({
+      objectName: String(rowObject.table_name).toLowerCase(),
+      objectKind: rowObject.table_type === "VIEW" ? "view" : "table",
+    });
+  });
+  const columnQuery = await database.query(
+    "SELECT table_name, column_name, data_type, character_maximum_length, numeric_precision, numeric_scale " +
+      "FROM information_schema.columns WHERE table_schema = 'public' " +
+      "ORDER BY table_name, ordinal_position"
+  );
+  const columnList = [];
+  const columnRowList = columnQuery.rows || [];
+  // 各列を、比較用の型名つきで覚える
+  columnRowList.forEach((rowObject) => {
+    columnList.push({
+      objectName: String(rowObject.table_name).toLowerCase(),
+      columnName: String(rowObject.column_name).toLowerCase(),
+      typeName: formatSqlTypeNameForDisplay(
+        rowObject.data_type,
+        rowObject.character_maximum_length,
+        rowObject.numeric_precision,
+        rowObject.numeric_scale
+      ),
+    });
+  });
+  const indexQuery = await database.query(
+    "SELECT indexname, tablename FROM pg_indexes WHERE schemaname = 'public' ORDER BY indexname"
+  );
+  const indexList = [];
+  const indexRowList = indexQuery.rows || [];
+  // 各索引の名前と対象表を覚える
+  indexRowList.forEach((rowObject) => {
+    indexList.push({
+      indexName: String(rowObject.indexname).toLowerCase(),
+      tableName: String(rowObject.tablename).toLowerCase(),
+    });
+  });
+  let foreignKeyList = [];
+  try {
+    const foreignKeyQuery = await database.query(
+      "SELECT kcu.table_name, kcu.column_name, ccu.table_name AS referenced_table_name " +
+        "FROM information_schema.table_constraints AS tableConstraint " +
+        "JOIN information_schema.key_column_usage AS kcu " +
+        "ON tableConstraint.constraint_name = kcu.constraint_name " +
+        "AND tableConstraint.table_schema = kcu.table_schema " +
+        "JOIN information_schema.constraint_column_usage AS ccu " +
+        "ON ccu.constraint_name = tableConstraint.constraint_name " +
+        "AND ccu.table_schema = tableConstraint.table_schema " +
+        "WHERE tableConstraint.constraint_type = 'FOREIGN KEY' " +
+        "AND tableConstraint.table_schema = 'public' " +
+        "ORDER BY kcu.table_name, kcu.column_name"
+    );
+    const foreignKeyRowList = foreignKeyQuery.rows || [];
+    // 各外部キーを、制約名ではなく「どの列がどの表を指すか」で覚える
+    foreignKeyRowList.forEach((rowObject) => {
+      foreignKeyList.push({
+        tableName: String(rowObject.table_name).toLowerCase(),
+        columnName: String(rowObject.column_name).toLowerCase(),
+        referencedTableName: String(rowObject.referenced_table_name).toLowerCase(),
+      });
+    });
+  } catch (foreignKeyLookupError) {
+    // 外部キーの照会に失敗したら、空の一覧のまま判定する
+    foreignKeyList = [];
+  }
+  const viewResultList = [];
+  // 各 VIEW の中身も読み、CREATE VIEW の SELECT が想定どおりかを見る
+  for (let objectIndex = 0; objectIndex < objectList.length; objectIndex += 1) {
+    const objectItem = objectList[objectIndex];
+    if (objectItem.objectKind !== "view") {
+      continue;
+    }
+    const quotedName = quoteSafeTableName(objectItem.objectName);
+    const viewQuery = await database.query("SELECT * FROM " + quotedName);
+    const flattened = flattenQueryResult(viewQuery);
+    viewResultList.push({
+      objectName: objectItem.objectName,
+      columnNameList: (flattened.columnNameList || []).map((columnName) =>
+        String(columnName).toLowerCase()
+      ),
+      rowValueList: sortRowValueList(
+        (flattened.rowValueList || []).map((rowValues) => rowValues.map(normalizeCellValue))
+      ),
+    });
+  }
+  return { objectList, columnList, indexList, foreignKeyList, viewResultList };
+}
+
+/**
+ * 問題の初期表を入れたうえで SQL を実行し、結果表・全表・定義をまとめて返す。
+ *
+ * 受け取る: tableMap、sqlText
+ * 返す: { columnNameList, rowValueList, affectedRowCount, elapsedMs, tableStateMap, catalogSnapshot }
+ * 処理の流れ:
+ * 1. public を初期化し、問題の表を入れる
+ * 2. SQL を実行する
+ * 3. 実行後の全表と定義情報を読む
+ */
+export async function runProblemSqlWithSnapshots(tableMap, sqlText) {
+  const database = await resetDatabase();
+  await applyTableDefinitions(database, tableMap || {});
+  const queryResult = await runSqlText(database, sqlText);
+  const tableStateMap = await readPublicTableStateMap(database);
+  const catalogSnapshot = await readPublicCatalogSnapshot(database);
+  return {
+    columnNameList: queryResult.columnNameList,
+    rowValueList: queryResult.rowValueList,
+    affectedRowCount: queryResult.affectedRowCount,
+    elapsedMs: queryResult.elapsedMs,
+    tableStateMap,
+    catalogSnapshot,
+  };
+}
+
+/**
+ * 問題の判定方式を返す。書いていないときは結果表の比較にする。
+ *
+ * 受け取る: problemItem
+ * 返す: result_set / table_state / catalog
+ */
+export function problemJudgeModeOf(problemItem) {
+  const judgeMode = problemItem && problemItem.judge_mode;
+  // 古い JSON で判定方式が無いときは、今までの結果表比較にする
+  if (judgeMode === "table_state" || judgeMode === "catalog") {
+    return judgeMode;
+  }
+  return "result_set";
+}
+
+/**
+ * 2つの全表スナップショットが同じかを見る。
+ *
+ * 受け取る: userTableStateMap、modelTableStateMap
+ * 返す: true / false
+ * 処理の流れ:
+ * 1. 表の名前集合を比べる
+ * 2. 各表の列名と行のセルを比べる
+ */
+export function tableStateMapsMatch(userTableStateMap, modelTableStateMap) {
+  const userTableNameList = Object.keys(userTableStateMap || {}).sort();
+  const modelTableNameList = Object.keys(modelTableStateMap || {}).sort();
+  if (userTableNameList.join("\0") !== modelTableNameList.join("\0")) {
+    return false;
+  }
+  // 各表について列名と全行を比べる
+  for (let tableIndex = 0; tableIndex < modelTableNameList.length; tableIndex += 1) {
+    const tableName = modelTableNameList[tableIndex];
+    const userTableState = userTableStateMap[tableName];
+    const modelTableState = modelTableStateMap[tableName];
+    const userColumnText = (userTableState.columnNameList || []).join("\0");
+    const modelColumnText = (modelTableState.columnNameList || []).join("\0");
+    // 列の並びが違うときは不一致にする
+    if (userColumnText !== modelColumnText) {
+      return false;
+    }
+    const rowMatch = resultsMatch(
+      {
+        columnNameList: userTableState.columnNameList,
+        rowValueList: userTableState.rowValueList,
+      },
+      {
+        columnNameList: modelTableState.columnNameList,
+        rowValueList: modelTableState.rowValueList,
+      },
+      ""
+    );
+    // 1表でも中身が違うときは全体を不一致にする
+    if (!rowMatch) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 一覧を、比較用の安定した文字列にする。
+ *
+ * 受け取る: objectList、keyNameList
+ * 返す: 並べ替えてつないだ文字列
+ */
+function catalogListSortKey(objectList, keyNameList) {
+  const lineList = (objectList || []).map((objectItem) =>
+    keyNameList.map((keyName) => String(objectItem[keyName] || "")).join("\0")
+  );
+  lineList.sort();
+  return lineList.join("\n");
+}
+
+/**
+ * catalog_expect に書いた表・VIEW・索引が、スナップショットに含まれているかを見る。
+ *
+ * 受け取る: catalogSnapshot、catalogExpect
+ * 返す: true / false
+ */
+function catalogExpectIsSatisfied(catalogSnapshot, catalogExpect) {
+  // 期待定義が無いときは、スナップショット同士の比較だけにする
+  if (!catalogExpect) {
+    return true;
+  }
+  const objectNameSet = {};
+  (catalogSnapshot.objectList || []).forEach((objectItem) => {
+    objectNameSet[objectItem.objectName] = objectItem.objectKind;
+  });
+  const expectedTableList = catalogExpect.tables || [];
+  // 各期待表について、名前と列が揃っているか見る
+  for (let tableIndex = 0; tableIndex < expectedTableList.length; tableIndex += 1) {
+    const expectedTable = expectedTableList[tableIndex];
+    const tableName = String(expectedTable.table_name || "").toLowerCase();
+    if (objectNameSet[tableName] !== "table") {
+      return false;
+    }
+    const expectedColumnList = expectedTable.column_name_list || [];
+    const actualColumnNameList = (catalogSnapshot.columnList || [])
+      .filter((columnItem) => columnItem.objectName === tableName)
+      .map((columnItem) => columnItem.columnName);
+    // 期待した列が1つでも欠けていたら不一致
+    for (let columnIndex = 0; columnIndex < expectedColumnList.length; columnIndex += 1) {
+      const expectedColumnName = String(expectedColumnList[columnIndex]).toLowerCase();
+      if (actualColumnNameList.indexOf(expectedColumnName) < 0) {
+        return false;
+      }
+    }
+  }
+  const expectedViewList = catalogExpect.views || [];
+  // 各期待 VIEW が存在するかを見る
+  for (let viewIndex = 0; viewIndex < expectedViewList.length; viewIndex += 1) {
+    const expectedView = expectedViewList[viewIndex];
+    const viewName = String(expectedView.view_name || "").toLowerCase();
+    if (objectNameSet[viewName] !== "view") {
+      return false;
+    }
+  }
+  const expectedIndexList = catalogExpect.indexes || [];
+  const actualIndexKeyList = (catalogSnapshot.indexList || []).map(
+    (indexItem) => indexItem.indexName + "\0" + indexItem.tableName
+  );
+  // 各期待索引が存在するかを見る
+  for (let indexIndex = 0; indexIndex < expectedIndexList.length; indexIndex += 1) {
+    const expectedIndex = expectedIndexList[indexIndex];
+    const indexKey =
+      String(expectedIndex.index_name || "").toLowerCase() +
+      "\0" +
+      String(expectedIndex.table_name || "").toLowerCase();
+    if (actualIndexKeyList.indexOf(indexKey) < 0) {
+      return false;
+    }
+  }
+  const missingColumnList = catalogExpect.missing_columns || [];
+  // DROP COLUMN 用: 消えてほしい列が残っていたら不一致
+  for (let missingIndex = 0; missingIndex < missingColumnList.length; missingIndex += 1) {
+    const missingColumn = missingColumnList[missingIndex];
+    const tableName = String(missingColumn.table_name || "").toLowerCase();
+    const columnName = String(missingColumn.column_name || "").toLowerCase();
+    const stillExists = (catalogSnapshot.columnList || []).some(
+      (columnItem) => columnItem.objectName === tableName && columnItem.columnName === columnName
+    );
+    if (stillExists) {
+      return false;
+    }
+  }
+  const expectedForeignKeyList = catalogExpect.foreign_keys || [];
+  const actualForeignKeyList = (catalogSnapshot.foreignKeyList || []).map(
+    (foreignKeyItem) =>
+      foreignKeyItem.tableName + "\0" + foreignKeyItem.columnName + "\0" + foreignKeyItem.referencedTableName
+  );
+  // 各期待外部キーが存在するかを見る
+  for (let foreignKeyIndex = 0; foreignKeyIndex < expectedForeignKeyList.length; foreignKeyIndex += 1) {
+    const expectedForeignKey = expectedForeignKeyList[foreignKeyIndex];
+    const foreignKeyText =
+      String(expectedForeignKey.table_name || "").toLowerCase() +
+      "\0" +
+      String(expectedForeignKey.column_name || "").toLowerCase() +
+      "\0" +
+      String(expectedForeignKey.referenced_table_name || "").toLowerCase();
+    if (actualForeignKeyList.indexOf(foreignKeyText) < 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 2つの定義スナップショットが同じかを見る。
+ *
+ * 受け取る: userCatalogSnapshot、modelCatalogSnapshot、catalogExpect（任意）
+ * 返す: true / false
+ * 処理の流れ:
+ * 1. 表・VIEW・列・索引・外部キーを並べて比べる
+ * 2. catalog_expect があれば、その要件も満たすかを見る
+ */
+export function catalogSnapshotsMatch(userCatalogSnapshot, modelCatalogSnapshot, catalogExpect) {
+  const userObjectKey = catalogListSortKey(userCatalogSnapshot.objectList, ["objectName", "objectKind"]);
+  const modelObjectKey = catalogListSortKey(modelCatalogSnapshot.objectList, ["objectName", "objectKind"]);
+  if (userObjectKey !== modelObjectKey) {
+    return false;
+  }
+  const userColumnKey = catalogListSortKey(userCatalogSnapshot.columnList, [
+    "objectName",
+    "columnName",
+    "typeName",
+  ]);
+  const modelColumnKey = catalogListSortKey(modelCatalogSnapshot.columnList, [
+    "objectName",
+    "columnName",
+    "typeName",
+  ]);
+  if (userColumnKey !== modelColumnKey) {
+    return false;
+  }
+  const userIndexKey = catalogListSortKey(userCatalogSnapshot.indexList, ["indexName", "tableName"]);
+  const modelIndexKey = catalogListSortKey(modelCatalogSnapshot.indexList, ["indexName", "tableName"]);
+  if (userIndexKey !== modelIndexKey) {
+    return false;
+  }
+  const userForeignKey = catalogListSortKey(userCatalogSnapshot.foreignKeyList, [
+    "tableName",
+    "columnName",
+    "referencedTableName",
+  ]);
+  const modelForeignKey = catalogListSortKey(modelCatalogSnapshot.foreignKeyList, [
+    "tableName",
+    "columnName",
+    "referencedTableName",
+  ]);
+  if (userForeignKey !== modelForeignKey) {
+    return false;
+  }
+  const userViewResultList = userCatalogSnapshot.viewResultList || [];
+  const modelViewResultList = modelCatalogSnapshot.viewResultList || [];
+  if (userViewResultList.length !== modelViewResultList.length) {
+    return false;
+  }
+  const userViewByName = {};
+  userViewResultList.forEach((viewResult) => {
+    userViewByName[viewResult.objectName] = viewResult;
+  });
+  // 各 VIEW の結果表を、模範と同じかを見る
+  for (let viewIndex = 0; viewIndex < modelViewResultList.length; viewIndex += 1) {
+    const modelViewResult = modelViewResultList[viewIndex];
+    const userViewResult = userViewByName[modelViewResult.objectName];
+    if (!userViewResult) {
+      return false;
+    }
+    const viewMatch = resultsMatch(
+      {
+        columnNameList: userViewResult.columnNameList,
+        rowValueList: userViewResult.rowValueList,
+      },
+      {
+        columnNameList: modelViewResult.columnNameList,
+        rowValueList: modelViewResult.rowValueList,
+      },
+      ""
+    );
+    if (!viewMatch) {
+      return false;
+    }
+  }
+  return catalogExpectIsSatisfied(userCatalogSnapshot, catalogExpect);
+}
+
+/**
+ * 問題の判定方式に合わせて、利用者実行と模範実行を比べる。
+ *
+ * 受け取る: problemItem、userRunSnapshot、modelRunSnapshot
+ * 返す: true / false
+ * 処理の流れ:
+ * 1. judge_mode を読む
+ * 2. table_state なら全表、catalog なら定義、それ以外は結果表を比べる
+ * 3. CREATE VIEW のように結果表もある catalog 問は、定義と結果表の両方を見る
+ */
+export function judgeProblemRun(problemItem, userRunSnapshot, modelRunSnapshot) {
+  const judgeMode = problemJudgeModeOf(problemItem);
+  // 実行後の全表を比べる（INSERT / UPDATE / DELETE / トランザクション）
+  if (judgeMode === "table_state") {
+    return tableStateMapsMatch(userRunSnapshot.tableStateMap, modelRunSnapshot.tableStateMap);
+  }
+  // 表・VIEW・索引の定義を比べる（CREATE / ALTER）
+  if (judgeMode === "catalog") {
+    const catalogOk = catalogSnapshotsMatch(
+      userRunSnapshot.catalogSnapshot,
+      modelRunSnapshot.catalogSnapshot,
+      problemItem.catalog_expect
+    );
+    const modelHasResultSet = (modelRunSnapshot.columnNameList || []).length > 0;
+    // VIEW 作成のあと SELECT しているときは、結果表も一致させる
+    if (modelHasResultSet) {
+      return catalogOk && resultsMatch(userRunSnapshot, modelRunSnapshot, problemItem.model_sql);
+    }
+    return catalogOk;
+  }
+  return resultsMatch(userRunSnapshot, modelRunSnapshot, problemItem.model_sql);
 }
 
 /**

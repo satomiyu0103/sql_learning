@@ -2,7 +2,8 @@
 
 | スクリプト | 用途 |
 |---|---|
-| `pre_deploy_check.py` | デプロイ前統合検証（下記 3 つを順に実行） |
+| `pre_deploy_check.py` | デプロイ前統合検証（下記 3 つと `verify_problems.mjs` を順に実行） |
+| `verify_problems.mjs` | 問題 JSON の `problem_id` 重複と、模範 SQL の判定 |
 | `set_site_icon.py` | サイトアイコンの絵柄切替（`public/icons/` → favicon / apple-touch） |
 | `validate_agent_docs.py` | 必須 agent 文書・skill の存在確認 |
 | `check_no_sensitive_patterns.py` | 秘密情報パターンのスキャン |
