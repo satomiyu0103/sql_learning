@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+# パスは / 区切り。\\ は Python のエスケープになり、実在ファイルと一致しない。
+# このリポジトリに実在するファイルだけを載せる。
 REQUIRED_FILES = [
     "AGENTS.md",
     "CHANGELOG.md",
@@ -14,7 +16,7 @@ REQUIRED_FILES = [
     ".cursor/rules/memory_logger.mdc",
     ".cursor/rules/git_workflow.mdc",
     ".cursor/rules/template_sync.mdc",
-    ".cursor/rules/web_Development\RPA_scripts\notionToGcalender\ai-agent-devenv-template\.cursor\skills\audit-security\references\チェックリスト セキュリティ.mdc",
+    ".cursor/rules/web_security.mdc",
     ".cursor/rules/workspace_boundary.mdc",
     ".cursor/rules/code_comments.mdc",
     ".cursor/rules/readable_japanese_prose.mdc",
@@ -30,19 +32,15 @@ REQUIRED_FILES = [
     ".cursor/skills/changelog-entry/SKILL.md",
     ".cursor/skills/readable-japanese-prose/SKILL.md",
     ".cursor/doc/memory_stream.md",
-    "doc/agent/Development/dev_templates/web-static-template/doc/agent/プロジェクト概要.md",
-    "doc/agent/Development/dev_templates/web-static-template/doc/agent/セキュリティ・プライバシー.md",
-    "doc/agent/Development/dev_templates/web-static-template/doc/agent/エージェント行動指針.md",
-    "doc/agent/Development\dev_templates\web-static-template\doc\agent\公開 GitHub とローカル開発の境界.md",
+    "doc/agent/プロジェクト概要.md",
+    "doc/agent/セキュリティ・プライバシー.md",
+    "doc/agent/エージェント行動指針.md",
+    "doc/agent/公開 GitHub とローカル開発の境界.md",
     "doc/ai/README.md",
     "doc/ai/decisions/README.md",
-    "doc/ai/guidelines/Development/dev_templates/ai-agent-devenv-template/doc/ai/guidelines/プロジェクトマップ.md",
     "doc/ai/guidelines/試験実装のエラー.md",
-    "doc/ai/guidelines/checklists/Development\dev_templates\web-static-template\doc\ai\guidelines\checklists\Web デプロイ前チェックリスト.md",
-    "doc/reference/cheatsheets/Git コマンド早見表.md",
     "scripts/check_public_git_boundary.py",
     "scripts/pre_deploy_check.py",
-    "Development\dev_templates\web-static-template\Cloudflare Pages デプロイ手順.md",
 ]
 
 

@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- デプロイ前チェック: 必須文書のパスを、このリポジトリに実在するファイルへ直す
+
 ### Added
 
 - デプロイ前チェック: `pre_deploy_check.py` から問題検証を実行し、`problem_id` の重複を止める
