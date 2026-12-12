@@ -1,0 +1,20 @@
+{
+  "active": "db-puzzle-outline",
+  "variants": {
+    "db-puzzle-paper": {
+      "file": "db-puzzle-paper.png",
+      "label": "紙色背景",
+      "note": "サイトの paper / navy / orange に近い。最初に公開した版。"
+    },
+    "db-puzzle-outline": {
+      "file": "db-puzzle-outline.png",
+      "label": "黒背景・白ふち",
+      "note": "白アウトラインが太い。紺はやや明るめ。"
+    },
+    "db-puzzle-deep": {
+      "file": "db-puzzle-deep.png",
+      "label": "黒背景・濃紺",
+      "note": "紺が濃く、オレンジが強め。"
+    }
+  }
+}

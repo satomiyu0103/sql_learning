@@ -6,6 +6,7 @@
 
 ### Added
 
+- サイトアイコン: `public/icons/` に paper / outline / deep の3絵柄を登録し、`scripts/set_site_icon.py` で切替できる
 - favicon: タブ・ブックマーク用に DB＋パズルのサイトアイコンを追加
 - 実験室の予約語: BEGIN / COMMIT / ROLLBACK と分離レベル、ALTER の ADD COLUMN / DROP COLUMN などをチップと色分けに足した
 - SQL実験室: BEGIN の失敗は自動で ROLLBACK し、確定後は「直前の表に戻す」で実行前に戻せる
